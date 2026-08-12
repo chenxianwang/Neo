@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser speech test</title>
+<style>
+  body{font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+       max-width:640px;margin:0 auto;padding:36px 20px;color:#222}
+  h1{font-size:22px;margin:0 0 6px}
+  p.sub{color:#666;margin:0 0 24px}
+  button{font:600 20px/1 inherit;padding:18px 32px;border:0;border-radius:14px;
+         background:#1a73e8;color:#fff;cursor:pointer}
+  button:active{transform:translateY(2px)}
+  #out{margin-top:24px;padding:16px 18px;background:#f5f5f7;border-radius:12px;
+       white-space:pre-wrap;font:14px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;
+       display:none}
+  #out.on{display:block}
+  .v{margin-top:18px;font-weight:700}
+</style>
+</head>
+<body>
+
+<h1>Browser speech test</h1>
+<p class="sub">No Neo code at all — just the browser's own speech engine.
+Press the button and listen. It should say <b>“hello, can you hear me”</b>.</p>
+
+<button id="go">🔊 Speak</button>
+
+<div id="out"></div>
+<div class="v" id="verdict"></div>
+
+<script>
+// Deliberately the simplest possible use of the API: nothing clever, no retries,
+// no cancel-then-wait, no pitch. If this is silent, the fault is the browser's.
+document.getElementById('go').addEventListener('click', function () {
+  var out = document.getElementById('out');
+  var verdict = document.getElementById('verdict');
+  out.className = 'on';
+  verdict.textContent = '';
+
+  var voices = speechSynthesis.getVoices();
+  var en = voices.filter(function (v) { return /^en/i.test(v.lang); });
+  var lines = [
+    'voices available : ' + voices.length + ' (' + en.length + ' English)',
+    'tab visible      : ' + !document.hidden,
+    'speaking/pending : ' + speechSynthesis.speaking + ' / ' + speechSynthesis.pending
+  ];
+  out.textContent = lines.join('\n') + '\nspeaking now…';
+
+  var t0 = Date.now();
+  var u = new SpeechSynthesisUtterance('hello, can you hear me');
+  u.lang = 'en-US';
+  window._keepAlive = u;                       // hold a reference
+
+  var settled = false;
+  function report(what) {
+    if (settled) return;
+    settled = true;
+    out.textContent = lines.concat([what]).join('\n');
+    if (what.indexOf('started') === 0) {
+      verdict.textContent = '✅ The browser CAN speak. If you heard nothing, the audio '
+        + 'is being produced but not reaching your speakers — check the Mac volume, '
+        + 'the output device, and right-click this tab → Unmute site.';
+    } else {
+      verdict.textContent = '❌ The browser could NOT speak. Your Mac’s own speech '
+        + 'works, so this is the browser. Quit it completely with ⌘Q and reopen, '
+        + 'then retry. If it still fails, try this same page in Safari.';
+    }
+  }
+
+  u.onstart = function () { report('started after   : ' + (Date.now() - t0) + 'ms'); };
+  u.onerror = function (e) { report('ERROR           : ' + e.error); };
+  speechSynthesis.speak(u);
+  setTimeout(function () {
+    report('NOTHING HAPPENED: no start, no error after 6s'
+      + '\nstill queued    : ' + (speechSynthesis.speaking || speechSynthesis.pending));
+  }, 6000);
+});
+
+// Voice lists load asynchronously in Chrome; nudge it so the count is accurate.
+speechSynthesis.getVoices();
+speechSynthesis.onvoiceschanged = function () { speechSynthesis.getVoices(); };
+</script>
+</body>
+</html>

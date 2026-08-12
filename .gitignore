@@ -1,0 +1,32 @@
+# What Neo does, as opposed to what Neo is.
+#
+# This repository is public. Everything below is one child's actual record --
+# his photographs, the words he has met, how well he said them, what he did on
+# which day -- and none of it is the program. The program creates all of it on
+# first run, so a clone works without any of it being here.
+
+# His photographs, and the descriptions written from them. Pictures of a
+# six-year-old's home, taken by him. These never go anywhere.
+photos/*.jpg
+photos/*.jpeg
+photos/*.png
+photos/inbox/
+
+# Stars, known words, streak, pronunciation scores. The whole store.
+progress.json
+progress.json.tmp
+
+# This machine's running count of the audio sent to Azure this month.
+usage.json
+
+# Local machinery
+__pycache__/
+*.pyc
+.DS_Store
+
+# Not here anyway -- the API keys and the login hash live in ~/.neo_speech.json
+# and ~/.neo_sessions.json, outside the project, and always have. Listed so that
+# nobody later "helpfully" moves them in.
+.neo_speech.json
+.neo_sessions.json
+*.key
