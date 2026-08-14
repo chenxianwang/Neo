@@ -94,14 +94,27 @@ function topicPicker(gameId, onChange) {
       style: on ? `background:${color};color:#fff` : '',
       onclick: () => { Sfx.play('tap'); topicChoice[gameId] = id; onChange(id); }
     }, [h('span', { text: emoji }), h('span', { text: label })]);
+    if (on) chosen = c;
     row.appendChild(c);
   };
+  let chosen = null;
   mk('all', 'All', '🌈', '#8b5cf6');
   // Second, right after All, because it is the pile he cares about — and only
   // when there is something in it. A chip that leads to an empty game is worse
   // than no chip.
   if (photoPool().length) mk(MINE.id, MINE.name, MINE.emoji, MINE.color);
   TOPICS.forEach(t => mk(t.id, t.name, t.emoji, t.color));
+
+  /* Now that the row scrolls, the chosen topic can be off to the right of it —
+     so coming back to a game would look like it had forgotten the choice. After
+     the row is on the page, so the browser knows how wide anything is. */
+  if (chosen) {
+    setTimeout(() => {
+      if (!chosen.isConnected) return;
+      const far = chosen.offsetLeft + chosen.offsetWidth - row.clientWidth;
+      if (far > 0) row.scrollLeft = far + 16;
+    }, 0);
+  }
   return row;
 }
 
@@ -453,6 +466,26 @@ GAMES.letters = {
         h('div', { class: 'ls-word', text: l.word }),
         h('div', { class: 'ls-zh', text: l.zh })
       ]));
+
+      /* Two more words for the same letter, under the card. A child who only
+         ever hears "B is for ball" learns the ball; three examples are what
+         turn a letter back into a sound. Tapping one says it on its own, so
+         the card itself stays the thing that gets read aloud on arrival. */
+      if (l.more && l.more.length) {
+        stage.appendChild(h('div', { class: 'ls-more' }, [
+          h('small', { class: 'ls-more-lab', text: l.L + ' is also for…' }),
+          h('div', { class: 'ls-chips' }, l.more.map(m => h('button', {
+            class: 'ls-chip',
+            style: `border-color:${c}`,
+            onclick: () => { Sfx.play('tap'); Voice.say(`${l.L} is for ${m.word}`); }
+          }, [
+            h('span', { class: 'ls-chip-e', text: m.e }),
+            h('b', { text: m.word }),
+            h('i', { text: m.zh })
+          ])))
+        ]));
+      }
+
       stage.appendChild(h('div', { class: 'btn-row' }, [
         h('button', { class: 'btn ghost', onclick: () => showOne((idx - 1 + 26) % 26) }, '⬅️'),
         h('button', { class: 'btn blue', onclick: () => Voice.say(`${l.L} is for ${l.word}`) }, '🔊 Hear it'),
@@ -742,17 +775,17 @@ GAMES.sentence = {
   render(root) {
     Progress.playedGame('sentence');
     const stage = h('div', { class: 'panel' });
-    let TOTAL = 5, round = 0, score = 0, queue = [];
+    const WANT = 10;
+    let TOTAL = WANT, round = 0, score = 0, queue = [];
 
-    /* Sentences are dealt from a shuffled hand rather than picked at random
-       each round. With eighteen built-ins a repeat was only annoying; once the
-       list can be three sentences off one photo, picking at random means the
-       same round three times running. */
+    /* The hand comes from SentenceStore.deal, which keeps its place in the deck
+       between runs, so ten runs cover a hundred different sentences instead of
+       landing on the same favourites. Short lists deal short hands rather than
+       repeating inside one run — hence TOTAL from what arrived, not from WANT. */
     const start = () => {
-      const pool = SentenceStore.usable();
-      if (!pool.length) return needSentences();
-      queue = shuffle(pool);
-      TOTAL = Math.min(5, queue.length);
+      queue = SentenceStore.deal(WANT);
+      if (!queue.length) return needSentences();
+      TOTAL = queue.length;
       round = 0; score = 0;
       next();
     };

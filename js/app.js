@@ -1,10 +1,13 @@
 /* Neo — home screen and router. */
 
-/* Photo Words and the Word Report lead: one is where new vocabulary comes from,
-   the other is where it accumulates, and together they are the loop the rest of
-   the games feed. The ten original activities follow in their old order. */
-const ORDER = ['photo', 'report', 'cards', 'listen', 'sayit', 'letters',
-  'spell', 'match', 'story', 'sentence', 'rhyme', 'stars'];
+/* The first five are placed by hand. Photo Words and the Word Report lead: one
+   is where new vocabulary comes from, the other is where it accumulates, and
+   together they are the loop the rest of the games feed. Sentence Train, Listen
+   & Pick and Memory Match follow because they are the three worth reaching
+   first. Everything after them keeps the order it already had, so the cards Neo
+   has learnt the position of do not shuffle around each other. */
+const ORDER = ['photo', 'report', 'sentence', 'listen', 'match', 'cards',
+  'sayit', 'letters', 'spell', 'story', 'rhyme', 'stars'];
 
 let starPill, soundPill;
 

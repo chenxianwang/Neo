@@ -138,7 +138,19 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .btn-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:18px}
 
 /* ---------------- Flashcards ---------------- */
-.chips{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:18px}
+/* One line that scrolls sideways, not a block that wraps. With 23 topics a
+   wrapping row is four lines on a Mac and six on an iPad, and it pushes the
+   card — the actual game — off the bottom of the screen. A child should never
+   have to scroll down to find the thing he came for. */
+.chips{
+  display:flex;gap:9px;flex-wrap:nowrap;margin-bottom:18px;
+  overflow-x:auto;overflow-y:hidden;
+  padding:4px 16px 10px;margin-left:-16px;margin-right:-16px;
+  scroll-padding-inline:16px;-webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+}
+.chips::-webkit-scrollbar{display:none}
+.chips>.chip{flex:0 0 auto}
 .chip{
   border-radius:999px;padding:9px 16px;font-weight:800;font-size:14.5px;
   background:#fff;box-shadow:var(--shadow-sm);transition:transform .12s;
@@ -237,6 +249,22 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .ls-emoji{font-size:74px;margin-top:12px;line-height:1}
 .ls-word{font-size:30px;font-weight:800}
 .ls-zh{font-size:16px;font-weight:700;opacity:.9}
+/* Two more words for the same letter. Deliberately quieter than the card: they
+   are the same sound again, not a second thing to learn. */
+.ls-more{margin-top:16px;text-align:center}
+.ls-more-lab{display:block;color:var(--ink-soft);font-weight:700;font-size:13px;margin-bottom:8px}
+.ls-chips{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.ls-chip{
+  display:flex;align-items:center;gap:10px;cursor:pointer;
+  background:var(--card);border:2.5px solid currentColor;border-radius:20px;
+  color:var(--ink);
+  padding:10px 16px;box-shadow:var(--shadow-sm);
+  transition:transform .12s ease;
+}
+.ls-chip:active{transform:scale(.94)}
+.ls-chip b{font-size:17px;font-weight:800}
+.ls-chip i{font-size:12.5px;font-style:normal;font-weight:700;color:var(--ink-soft)}
+.ls-chip-e{font-size:28px;line-height:1}
 
 /* ---------------- Word builder ---------------- */
 .slots{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:18px 0 22px;min-height:70px}

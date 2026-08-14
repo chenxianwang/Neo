@@ -1013,6 +1013,65 @@ const SentenceStore = {
   /* What the game may actually deal out. */
   usable() { return this.all().filter(x => !x.off && this.playable(x.s)); },
 
+  /* ---------------- dealing ----------------
+
+     A hand of sentences for one run of the train, drawn so that every sentence
+     is met once before any is met twice.
+
+     Shuffling the whole list and taking the first ten looks fair and is not.
+     Each run starts a fresh shuffle, so with sixty sentences and ten a run the
+     chance of a given one appearing is the same every time — which means over
+     a week some come up four times and some never come up at all. That is how
+     a list this size ends up feeling like a list of fifteen.
+
+     So the deck is dealt instead of re-shuffled: the remaining sentences live
+     in a bag that survives between runs, and the bag is refilled only once it
+     is empty. Six runs in a row therefore cover sixty different sentences.
+
+     The bag is kept on the device, not in the cloud document. It is not
+     something Neo has learned — it is where this browser had got to — and
+     syncing it would mean two devices constantly overwriting each other's
+     place in the deck, plus a write on every single run. */
+  BAG: 'neo.train.bag',
+
+  _bag() {
+    try { const v = JSON.parse(localStorage.getItem(this.BAG)); return Array.isArray(v) ? v : []; }
+    catch (e) { return []; }
+  },
+  _keepBag(ids) {
+    try { localStorage.setItem(this.BAG, JSON.stringify(ids)); } catch (e) { /* private mode */ }
+  },
+
+  deal(n) {
+    const pool = this.usable();
+    if (!pool.length) return [];
+
+    const byId = {};
+    pool.forEach(x => { byId[x.id] = x; });
+
+    /* Ids are made from the wording, so editing a sentence retires its id and
+       adding one mints a new one. Anything in the bag that no longer exists is
+       dropped here; anything new joins at the next refill. */
+    let bag = this._bag().filter(id => byId[id]);
+
+    const hand = [], taken = {};
+    while (hand.length < n) {
+      if (!bag.length) {
+        /* A refill leaves out what this hand already holds, so a short list
+           gives a short run rather than the same sentence twice in one go. */
+        bag = shuffle(pool.map(x => x.id).filter(id => !taken[id]));
+        if (!bag.length) break;               // fewer sentences than asked for
+      }
+      const id = bag.shift();
+      if (taken[id]) continue;
+      taken[id] = 1;
+      hand.push(byId[id]);
+    }
+
+    this._keepBag(bag);
+    return hand;
+  },
+
   edit(id, patch) {
     const d = this.load();
     const p = {};

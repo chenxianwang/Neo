@@ -54,7 +54,8 @@ words = [
   { word: 'ukulele', zh: '尤克里里', emoji: '🎻' },
   { word: 'grandpa', zh: '爷爷', emoji: '🧓' },     // the built-in list has this one
   { word: 'tablet', zh: '平板', emoji: '📱' },
-  { word: 'chair', zh: '椅子', emoji: '🪑' }
+  { word: 'chair', zh: '椅子', emoji: '🪑' }      // and so does this one, now
+
 ];
 const all = poolFor('all');
 check('photo words are in the pool every game reads',
@@ -74,8 +75,16 @@ check('a word the built-in list already has is not duplicated',
 check('and the built-in entry is the one kept',
   all.find(w => w.w === 'grandpa').mine === undefined,
   JSON.stringify(all.find(w => w.w === 'grandpa')));
+/* Counted, not hardcoded. This check used to say "+3", which was true until a
+   word in the fixture below was added to the built-in list — and then the
+   failure said nothing at all about the actual rule, which is that overlaps
+   dedupe and everything else joins. */
+const built = {};
+ALL_WORDS.forEach(w => { built[w.w] = 1; });
+const brandNew = words.filter(w => !built[w.word]).length;
 check('the pool grew by exactly the new words',
-  all.length === ALL_WORDS.length + 3, all.length - ALL_WORDS.length);
+  all.length === ALL_WORDS.length + brandNew,
+  (all.length - ALL_WORDS.length) + ' grew, ' + brandNew + ' were new');
 
 check('My words returns only his', poolFor(MINE.id).every(w => w.mine),
   say(poolFor(MINE.id)));

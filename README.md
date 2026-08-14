@@ -20,16 +20,16 @@ Or double-click `start.sh` here (it serves `127.0.0.1:5175` and opens the browse
 
 | Game | 中文 | What it practises |
 |---|---|---|
-| Word World 🃏 | 单词世界 | Tap-to-hear flashcards across 14 topics, plus his own photo words |
+| Word World 🃏 | 单词世界 | Tap-to-hear flashcards across 23 topics, plus his own photo words |
 | Photo Words 📸 | 照片单词 | Photograph his own world, learn its English, then describe it from memory |
 | Listen & Pick 👂 | 听一听 | Listening — hear a word, choose the picture |
 | Say It! 🎤 | 说一说 | Speaking — say the word and get it scored out of 100 |
-| Letter Land 🔤 | 字母乐园 | A–Z letter names, phonics sounds, example words |
+| Letter Land 🔤 | 字母乐园 | A–Z letter names, phonics sounds, three example words each |
 | Word Builder 🧩 | 拼单词 | Spelling from letter tiles |
 | Memory Match 🧠 | 记忆配对 | Picture ↔ word recall |
-| Story Time 📖 | 故事屋 | Four illustrated read-aloud stories |
+| Story Time 📖 | 故事屋 | Nine illustrated read-aloud stories |
 | Sentence Train 🚂 | 句子小火车 | Word order and simple grammar |
-| Rhyme Time 🎵 | 儿歌时间 | Four original chants, sung line by line |
+| Rhyme Time 🎵 | 儿歌时间 | Nine original chants, sung line by line |
 | Word Report 📊 | 单词成绩单 | Vocabulary size, pronunciation trends, speaking time, flashcards |
 | My Stars ⭐ | 我的星星 | Stickers, word book, streak, grown-up notes |
 
@@ -43,7 +43,7 @@ Memory Match, and a 📸 **My words** chip appears beside *All* to play only tho
 
 | pool | what is in it |
 |---|---|
-| `all` | the 171 built-ins, then everything from photos, deduped by word |
+| `all` | the 344 built-ins, then everything from photos, deduped by word |
 | `mine` | only what his photos named or he typed in |
 | a topic id | that topic, untouched by any of this |
 
@@ -55,7 +55,7 @@ told apart.
 the part worth knowing about. Both ask the child to tell words apart *by their
 emoji*, so two words wearing the same one produces a round he cannot win — he
 taps a picture that is genuinely right and is told he is wrong. That could not
-happen with the built-in list (all 171 emoji are unique, and a test asserts it
+happen with the built-in list (all 344 emoji are unique, and data-test.js asserts it
 stays that way); it becomes likely as soon as his own words join in, because a
 word typed by hand is ✏️ and a word the model gave no emoji for is 🔤.
 
@@ -79,7 +79,7 @@ three things feed it:
 
 | source | where from |
 |---|---|
-| 📖 built in | the eighteen in `js/data.js`, which never change |
+| 📖 built in | the fifty in `js/data.js`, which never change |
 | 📸 from a photo | each photo's description, **split into its separate sentences** |
 | ✏️ yours | typed into the editor |
 
@@ -103,7 +103,7 @@ or switched off; you can type your own; `↺ Undo my changes` puts it all back.
 What is saved is **only the difference** — one edit, one hide, one addition —
 never the finished list. Saving the list would have been simpler and wrong: a
 photo described tomorrow would never reach the train, and the day `data.js`
-gains a nineteenth sentence Neo would never see it. Edits are keyed by the
+gains one more sentence Neo would never see it. Edits are keyed by the
 original wording rather than by position, so reordering `data.js` or deleting a
 photo cannot silently re-point an edit at some other sentence.
 
@@ -113,8 +113,19 @@ full stop would have to be a wagon he could tap), and they must be 3–9 words.
 Anything outside that is still listed in the editor, marked, and left out of the
 game — half a sentence is not English, so it is not shortened to fit.
 
+**A run is ten sentences, dealt rather than shuffled.** `SentenceStore.deal()`
+keeps the undealt remainder in `localStorage` between runs and refills only when
+it is empty, so eight runs cover eighty different sentences. Re-shuffling the
+whole list each time — what it used to do — is fair per run and badly unfair
+over a week: every sentence has the same chance every time, which means some
+come up four times and some never come up at all, and a list of eighty starts
+to feel like a list of fifteen. The bag stays on the device rather than in the
+cloud document, because where this browser got to in the deck is not something
+Neo has learned, and syncing it would have two iPads overwriting each other's
+place on every run.
+
 ```bash
-node ~/Desktop/Neo/test/sentence-test.js   # 60 checks
+node ~/Desktop/Neo/test/sentence-test.js   # 68 checks
 ```
 
 ## Reaching Neo from a phone or iPad
@@ -548,8 +559,7 @@ this was meant to remove.
 
 Three headline numbers — **words met so far**, **from Neo's own world**, and
 **words said well** (by default, the last 3 attempts all ≥ 80). The middle one is the only
-one that grows on its own: the built-in list is the same 171 words it always
-was, so everything a photo turns up, or he adds by hand, is the vocabulary
+one that grows on its own: the built-in list is a fixed 344 words, so everything a photo turns up, or he adds by hand, is the vocabulary
 actually being built. Those rows carry a 📸 (or ✏️) and a green edge, sort
 newest-first by default, and have their own filter chip — without that, the nine
 words a new photo just produced sit at position 172 of 180, which is nowhere.
@@ -605,7 +615,7 @@ One trap worth naming, since it cost a release: `photos.js` declares
 `PhotoStore` with `const`, and **a top-level `const` never becomes a property of
 `window`**. Guarding the read with `if (window.PhotoStore)` was therefore always
 false, and every word Neo's photos had produced was silently skipped — the
-report looked like a fixed 171 words that could not grow, with no error
+report looked like a fixed built-in list that could not grow, with no error
 anywhere. It reads `typeof PhotoStore !== 'undefined'` now.
 
 ```bash
@@ -746,6 +756,40 @@ say -v Samantha -o /tmp/t.aiff "hello" && afinfo /tmp/t.aiff | grep duration
 A Chrome that accepts utterances and never speaks them needs a full quit (⌘Q —
 closing the window is not enough), not a reload.
 
+## Adding content
+
+Everything Neo can learn is in `js/data.js` — 23 topics, 344 words, 26 letters
+with three example words each, 50 sentences, 9 stories, 9 rhymes. Adding to it
+is a one-line change, and there are exactly two ways to get that line wrong.
+Both are silent, which is why a test file exists for a data file:
+
+- **A word that already exists somewhere else.** `ALL_WORDS` is flat and
+  `WORD_BY_KEY` keeps the last one, so it appears twice in Word World.
+- **An emoji that is already taken.** `picturePool()` drops the later word, and
+  it simply never appears in Listen & Pick or Memory Match again. Nothing looks
+  broken. This is the one that costs a minute per new word, and it is worth it —
+  see the round-he-cannot-win problem above.
+
+`data-test.js` also holds the shape each screen needs: a sentence of 3–9 words
+with no punctuation (one word per wagon, and a comma would need a wagon of its
+own), a topic of at least six words (Listen & Pick wants four distinct pictures
+and Memory Match three pairs, so a thinner topic opens onto an apology), and a
+letter whose extra examples actually start with that letter. X is the exception
+and ends with it instead — almost no word a six-year-old knows starts with X.
+
+**Letter Land shows three words per letter**, not one. A child who only ever
+hears "B is for ball" learns the ball, not the b.
+
+**The topic row scrolls sideways rather than wrapping.** At 23 topics a wrapping
+row is four lines on a Mac and six on an iPad, and it pushes the card — the game
+itself — off the bottom of the screen. The chosen chip is scrolled into view
+when the row is built, or coming back to a game would look like it had
+forgotten the choice.
+
+```bash
+node ~/Desktop/Neo/test/data-test.js     # 26 checks
+```
+
 ## Files
 
 ```
@@ -762,5 +806,5 @@ start.sh          local launcher
 progress.json     everything Neo has done — the file that replaced localStorage
 photos/           kept photos, one .jpg per id (created on first save)
 speech-test.html  standalone browser-speech test, no Neo code
-test/             464 checks: the server, the gate, the pools, the sentences, the sync
+test/             498 checks: the server, the gate, the pools, the content, the sync
 ```

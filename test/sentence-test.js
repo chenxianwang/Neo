@@ -194,11 +194,16 @@ check('restoring one sentence brings back its original wording', (() => {
    being reordered — the failure this guards against is silent. */
 reset();
 const second = SentenceStore.all()[1];
+const shot = () => SentenceStore.all().map(x => x.id + '|' + x.s + '|' + x.e);
+const before = shot();
 SentenceStore.edit(second.id, { e: '🎈' });
 check('an edit follows its sentence, not its position',
   SentenceStore.all().filter(x => x.id === second.id)[0].e === '🎈');
-check('and no other sentence was touched',
-  SentenceStore.all().filter(x => x.e === '🎈').length === 1);
+/* Compared against a snapshot rather than counting how many sentences carry the
+   new emoji: the count version passed only for as long as no built-in sentence
+   happened to use 🎈, and broke the day one did. */
+const moved = before.filter((v, i) => v !== shot()[i]);
+check('and no other sentence was touched', moved.length === 1, moved.join(' / '));
 
 /* ---------------- switching off ---------------- */
 reset();
@@ -275,6 +280,83 @@ check('undoing puts everything back and keeps the photo', (() => {
   return SentenceStore.changed() === false
       && SentenceStore.usable().length === SENTENCES.length + 1
       && !SentenceStore.usable().some(x => x.s === 'I like bananas');
+})());
+
+/* ---------------- dealing ----------------
+
+   The property that matters is coverage, not randomness: play the train enough
+   times and Neo should have met every sentence, not the same lucky twelve over
+   and over. So the checks below run whole sittings and look at what came out
+   across them, which is the only place the difference between shuffling and
+   dealing shows up at all. */
+reset();
+const N = SentenceStore.usable().length;
+
+check('a hand is the size asked for', SentenceStore.deal(10).length === 10);
+check('and never repeats a sentence inside one hand', (() => {
+  reset();
+  const hand = SentenceStore.deal(10);
+  return new Set(hand.map(x => x.id)).size === hand.length;
+})());
+
+check('a hand bigger than the list is the whole list, not a list with repeats', (() => {
+  reset();
+  const hand = SentenceStore.deal(N + 25);
+  return hand.length === N && new Set(hand.map(x => x.id)).size === N;
+})());
+
+/* The real point. Ceil(N/10) sittings is exactly one pass through the deck,
+   so every sentence must have come up, and none more than once. Shuffling
+   afresh each time passes neither half. */
+check('enough runs to cover the list cover the list exactly once', (() => {
+  reset();
+  const seen = {};
+  let dealt = 0;
+  for (let i = 0; i < Math.ceil(N / 10); i++) {
+    SentenceStore.deal(10).forEach(x => { seen[x.id] = (seen[x.id] || 0) + 1; dealt++; });
+  }
+  const counts = Object.keys(seen).map(k => seen[k]);
+  return Object.keys(seen).length === N
+      && dealt >= N
+      && counts.every(c => c === 1);
+})());
+
+/* Second time round the deck, nothing may be three times ahead of anything
+   else — the whole complaint that started this. */
+check('and two passes leave every sentence met twice', (() => {
+  reset();
+  const seen = {};
+  for (let i = 0; i < Math.ceil(N / 10) * 2; i++) {
+    SentenceStore.deal(10).forEach(x => { seen[x.id] = (seen[x.id] || 0) + 1; });
+  }
+  const counts = Object.keys(seen).map(k => seen[k]);
+  return Object.keys(seen).length === N && Math.max.apply(null, counts) === 2;
+})());
+
+check('the place in the deck survives a reload', (() => {
+  reset();
+  const first = SentenceStore.deal(10).map(x => x.id);
+  reload();                                  // as if the tab were opened again
+  const second = SentenceStore.deal(10).map(x => x.id);
+  return first.every(id => second.indexOf(id) === -1);
+})());
+
+/* A sentence switched off, edited or deleted leaves an id in the bag pointing
+   at nothing. It has to be dropped on the way out, or the hand comes back
+   short — or worse, holding undefined. */
+check('a sentence that stops existing is dropped from the deck', (() => {
+  reset();
+  SentenceStore.deal(N - 3);                 // three left in the bag
+  const doomed = SentenceStore.usable().slice(0, 20);
+  doomed.forEach(x => SentenceStore.hide(x.id, true));
+  const hand = SentenceStore.deal(10);
+  return hand.length === 10 && hand.every(x => x && x.s && !doomed.some(d => d.id === x.id));
+})());
+
+check('an empty list deals an empty hand rather than throwing', (() => {
+  reset();
+  SentenceStore.all().forEach(x => SentenceStore.hide(x.id, true));
+  return SentenceStore.deal(10).length === 0;
 })());
 
 /* ---------------- rubbish in storage ---------------- */
