@@ -426,8 +426,18 @@ threading.Thread(target=httpd.serve_forever, daemon=True).start()
 r = get("/practice/usage")
 check("/practice/usage answers", r.get("limit") == 5 * 3600, r)
 check("it reports what was logged", r.get("used") == 90.0, r)
+# The canary, and it has to look inside the nested blocks too -- str()-ing a
+# dict makes it long whatever is in it, so a shallow check would both miss a
+# key hidden one level down and cry wolf over an honest sub-report.
+def leaves(v):
+    if isinstance(v, dict):
+        return [x for w in v.values() for x in leaves(w)]
+    if isinstance(v, list):
+        return [x for w in v for x in leaves(w)]
+    return [v]
+
 check("and never returns a key",
-      not any(len(str(v)) > 60 for v in r.values()), sorted(r))
+      not any(len(str(v)) > 60 for v in leaves(r)), sorted(r))
 
 serve.USAGE_FILE, serve._month = real_usage_file, real_month
 shutil.rmtree(udir, ignore_errors=True)

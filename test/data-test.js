@@ -26,7 +26,7 @@ const fs = require('fs');
 const path = require('path');
 const SRC = path.join(process.env.HOME, 'Desktop/Neo/js/data.js');
 const D = (0, eval)(fs.readFileSync(SRC, 'utf8') +
-  ';({TOPICS,ALL_WORDS,WORD_BY_KEY,LETTERS,SENTENCES,STORIES,RHYMES})');
+  ';({TOPICS,ALL_WORDS,WORD_BY_KEY,LETTERS,SENTENCES,STORIES})');
 
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
@@ -134,7 +134,7 @@ const sBare = D.SENTENCES.filter(s => !s.s || !s.zh || !s.e);
 check('every sentence has a translation and a picture', sBare.length === 0,
   sBare.map(s => s.s).join(' / '));
 
-/* ---------------- stories and rhymes ---------------- */
+/* ---------------- stories ---------------- */
 const stBare = D.STORIES.filter(s => !s.id || !s.title || !s.zh || !s.cover || !s.color);
 check('every story is fully filled in', stBare.length === 0, stBare.map(s => s.id).join(', '));
 const stShort = D.STORIES.filter(s => !s.pages || s.pages.length < 5);
@@ -150,19 +150,9 @@ const stIds = {}, dupSt = [];
 D.STORIES.forEach(s => { if (stIds[s.id]) dupSt.push(s.id); stIds[s.id] = 1; });
 check('story ids are unique', dupSt.length === 0, dupSt.join(', '));
 
-const rBare = D.RHYMES.filter(r => !r.id || !r.title || !r.zh || !r.e || !r.color);
-check('every rhyme is fully filled in', rBare.length === 0, rBare.map(r => r.id).join(', '));
-const rShort = D.RHYMES.filter(r => !r.lines || r.lines.length < 4);
-check('every rhyme has at least four lines', rShort.length === 0,
-  rShort.map(r => r.id).join(', '));
-const rIds = {}, dupR = [];
-D.RHYMES.forEach(r => { if (rIds[r.id]) dupR.push(r.id); rIds[r.id] = 1; });
-check('rhyme ids are unique', dupR.length === 0, dupR.join(', '));
-
 console.log('\n  ' + D.TOPICS.length + ' topics · ' + D.ALL_WORDS.length + ' words · ' +
   D.LETTERS.length + ' letters (+' +
   D.LETTERS.reduce((n, l) => n + (l.more ? l.more.length : 0), 0) + ' examples) · ' +
-  D.SENTENCES.length + ' sentences · ' + D.STORIES.length + ' stories · ' +
-  D.RHYMES.length + ' rhymes');
+  D.SENTENCES.length + ' sentences · ' + D.STORIES.length + ' stories');
 console.log('\n  ' + pass + ' passed, ' + fail + ' failed\n');
 process.exit(fail ? 1 : 0);

@@ -22,15 +22,53 @@ const MINE = { id: 'mine', name: 'My words', emoji: '📸', color: '#20c997' };
    two games. */
 function photoPool() {
   if (typeof PhotoStore === 'undefined') return [];
-  return PhotoStore.words().map(w => ({
-    w: w.word, zh: w.zh || '', e: w.emoji || '🔤',
-    topic: MINE.id, color: MINE.color, mine: true,
-    dull: !w.emoji || w.emoji === '🔤' || !!w.hand
+
+  /* Where each word was photographed, so the picture games can show the thing
+     itself rather than a glyph that stands for it. A word remembers every photo
+     it came from and outlives all of them — deleting a photo deliberately keeps
+     the English it taught — so the first pid that is still in the list wins, and
+     a word whose photos have all gone falls back to its emoji. */
+  const url = {};
+  if (typeof PhotoStore.photos === 'function') {
+    PhotoStore.photos().forEach(p => { if (p && p.id && p.url) url[p.id] = p.url; });
+  }
+
+  return PhotoStore.words().map(w => {
+    const pid = (w.pids || []).filter(id => url[id])[0];
+    return {
+      w: w.word, zh: w.zh || '', e: w.emoji || '🔤',
+      topic: MINE.id, color: MINE.color, mine: true,
+      pic: pid ? url[pid] : null,
+      dull: !w.emoji || w.emoji === '🔤' || !!w.hand
+    };
+  });
+}
+
+/* One rung of the K1–K9 ladder, in the shape the games expect.
+
+   The ladder is not folded into 'all' and never should be: it is 1781 words
+   ordered by school year, and a six-year-old meeting `nevertheless` in Listen
+   & Pick because it happened to be shuffled in would learn only that the game
+   is unfair. It is reachable on purpose — from Word Ladder, and from the one
+   chip in every game's topic row that follows whichever year he is in.
+
+   `dull` on a word with no emoji, exactly as photoPool marks a placeholder:
+   most of the ladder has no picture, and picturePool reads `dull` to keep those
+   words out of the two games that ask a child to tell pictures apart. They stay
+   playable in Word World, Say It! and Word Builder, which ask nothing of it. */
+function kPool(level) {
+  return level.words.map(w => ({
+    w: w.w, zh: w.zh, e: w.e || '🔤',
+    topic: level.id, color: level.color, dull: !w.e
   }));
 }
 
 function poolFor(topicId) {
   if (topicId === MINE.id) return photoPool();
+  if (typeof KLEVELS !== 'undefined') {
+    const lv = KLEVELS.find(l => l.id === topicId);
+    if (lv) return kPool(lv);
+  }
   if (!topicId || topicId === 'all') {
     // Built-ins first and photo words appended, deduped by word: a photo that
     // names "chair" should not put a second chair in Memory Match, and the
@@ -46,23 +84,54 @@ function poolFor(topicId) {
 /* Words a picture-matching game can actually use.
 
    Listen & Pick and Memory Match both ask the child to tell words apart *by
-   their emoji*. Two words sharing one — two 🔤 fallbacks, or two words he added
-   by hand as ✏️ — makes a round the child cannot win: he taps a picture that is
-   genuinely right and is told he is wrong. That never happened with the
-   built-in list, where every emoji was chosen once by hand; it becomes likely
-   the moment his own words join in. So those games draw from here instead.
+   their picture*. Two words showing the same one — two 🔤 fallbacks, or two
+   words he added by hand as ✏️ — makes a round the child cannot win: he taps a
+   picture that is genuinely right and is told he is wrong. That never happened
+   with the built-in list, where every emoji was chosen once by hand; it becomes
+   likely the moment his own words join in. So those games draw from here.
 
-   Order matters: poolFor puts the built-ins first, so when a photo word arrives
-   wearing an emoji the list already uses, it is the photo word that steps
-   aside. It keeps its place in Word World, Say It! and Word Builder, which ask
-   nothing of the picture. */
+   A word Neo photographed has a second thing it can show: the photo itself. So
+   each word claims one of two faces, in that order, and is dropped only if both
+   are already taken.
+
+   The photo first, because it belongs to that word and nothing else can wear
+   it — which is what the emoji rule used to cost him. Built-ins came first in
+   the pool, so 112 of his own words, ukulele and pool and ladder among them,
+   were silently absent from both games: a stock word already wore 🎸 or 🏊
+   or 🪜. Claiming the photo brings 19 of those back and, more to the point,
+   puts his own photograph on 82 of the words rather than a glyph that merely
+   stands for one. His ukulele, in his house, is the better picture anyway.
+
+   The emoji second, and this is the half that must not be dropped: one photo
+   names half a dozen things, and only one of them can *be* that photo. The
+   other five fall back to the emoji rule exactly as before. Claiming the photo
+   for all six would show six identical pictures — the very round this whole
+   function exists to prevent — and reading a face per word rather than a face
+   per source is the difference between adding 19 words and losing 69.
+
+   A word dropped here keeps its place in Word World, Say It! and Word Builder,
+   which ask nothing of the picture. */
 function picturePool(pool) {
-  const seen = {};
-  return pool.filter(w => {
-    if (!w.e || w.dull || seen[w.e]) return false;
-    seen[w.e] = 1;
-    return true;
+  const pics = {}, emo = {};
+  const out = [];
+  pool.forEach(w => {
+    if (w.pic && !pics[w.pic]) { pics[w.pic] = 1; out.push(w); return; }
+    const e = w.dull ? '' : w.e;
+    // A copy, with the photo taken off: this word is playing as its emoji, and
+    // wordFace reads `pic` to decide what to draw. The original is left alone
+    // because for 'all' it is the shared entry every other game reads too.
+    if (e && !emo[e]) { emo[e] = 1; out.push(Object.assign({}, w, { pic: null })); }
   });
+  return out;
+}
+
+/* The face of a word in those two games: his own photo where there is one, the
+   emoji otherwise. `alt` is deliberately empty — the word is the answer, and a
+   screen reader announcing it would give the round away. */
+function wordFace(w, cls) {
+  return w.pic
+    ? h('img', { class: cls + ' pic', src: w.pic, alt: '', loading: 'lazy' })
+    : h('div', { class: cls, text: w.e });
 }
 
 /* Not enough words to play with — say so, and say what to do about it. Reached
@@ -103,6 +172,25 @@ function topicPicker(gameId, onChange) {
   // when there is something in it. A chip that leads to an empty game is worse
   // than no chip.
   if (photoPool().length) mk(MINE.id, MINE.name, MINE.emoji, MINE.color);
+  /* Third: the rung of the ladder he is on, and only that one. Nine more chips
+     would push the topics off the end of the row, and eight of them would be
+     years he is not in — the ladder itself is where you go to change year.
+
+     Hidden in the two picture games when that year cannot fill a round, for the
+     same reason 📸 is hidden when there are no photos. The ladder gets more
+     abstract as it climbs and the pictures run out with it: K1 offers 104 and
+     K9 offers none, because 九年级 is `nevertheless` and `hypothesis`. Left in,
+     the chip would take Neo to a game that cannot deal a hand and then advise
+     him to go and take a photograph, which has nothing to do with what went
+     wrong. Those words are still his to practise — in Word Ladder, where the
+     question is the meaning, and in Word World and Say It!. */
+  if (typeof KStore !== 'undefined') {
+    const lv = KStore.level();
+    const needs = gameId === 'listen' ? 4 : gameId === 'match' ? 6 : 0;
+    if (!needs || picturePool(poolFor(lv.id)).length >= needs) {
+      mk(lv.id, lv.name + ' ' + lv.zh, lv.emoji, lv.color);
+    }
+  }
   TOPICS.forEach(t => mk(t.id, t.name, t.emoji, t.color));
 
   /* Now that the row scrolls, the chosen topic can be off to the right of it —
@@ -214,6 +302,7 @@ GAMES.listen = {
     const TOTAL = 8;
     let round = 0, score = 0, locked = false;
     // Four distinct pictures per round, so the answer is never ambiguous.
+    // Neo's own photo where he has one, the emoji where he has not.
     const pool = picturePool(poolFor(topicChoice.listen || 'all'));
     const stage = h('div');
 
@@ -236,7 +325,7 @@ GAMES.listen = {
       const grid = h('div', { class: 'opt-grid' });
       opts.forEach(o => {
         const b = h('button', { class: 'opt' }, [
-          h('div', { class: 'opt-emoji', text: o.e }),
+          wordFace(o, 'opt-emoji'),
           h('div', { class: 'opt-zh', text: o.zh })
         ]);
         b.addEventListener('click', ev => {
@@ -630,8 +719,8 @@ GAMES.match = {
   note: 'Find the picture and its word.',
   render(root) {
     Progress.playedGame('match');
-    // Six distinct pictures: the whole game is emoji-to-word, so two words
-    // wearing the same emoji would make a pair that cannot be told apart.
+    // Six distinct pictures: the whole game is picture-to-word, so two words
+    // showing the same face would make a pair that cannot be told apart.
     const usable = picturePool(poolFor(topicChoice.match || 'all'));
     const PAIRS = Math.min(6, usable.length);
     const words = sample(usable, PAIRS);
@@ -649,7 +738,7 @@ GAMES.match = {
     const counter = h('div', { class: 'counter' });
 
     const face = c => c.kind === 'emoji'
-      ? h('div', { style: 'font-size:clamp(26px,7vw,40px)', text: c.w.e })
+      ? wordFace(c.w, 'mface')
       : h('div', { class: 'mw', text: c.w.w });
 
     cards.forEach((c, i) => {
@@ -1068,76 +1157,7 @@ GAMES.sentence = {
 };
 
 /* ============================================================
-   9. Rhyme Time — read-along chants
-   ============================================================ */
-GAMES.rhyme = {
-  name: 'Rhyme Time', zh: '儿歌时间', emoji: '🎵', color: '#b388ff',
-  note: 'Chant along, line by line.',
-  render(root) {
-    Progress.playedGame('rhyme');
-    const stage = h('div');
-
-    const list = () => {
-      Voice.stop();
-      stage.innerHTML = '';
-      const grid = h('div', { class: 'tiles' });
-      RHYMES.forEach(r => {
-        grid.appendChild(h('button', {
-          class: 'tile',
-          style: `background:linear-gradient(150deg,${r.color},${shade(r.color, -24)})`,
-          onclick: () => { Sfx.play('tap'); open(r); }
-        }, [
-          h('div', { class: 'tile-emoji', text: r.e }),
-          h('div', { class: 'tile-name', text: r.title }),
-          h('div', { class: 'tile-zh', text: r.zh })
-        ]));
-      });
-      stage.appendChild(grid);
-    };
-
-    const open = r => {
-      stage.innerHTML = '';
-      const panel = h('div', { class: 'panel' });
-      panel.appendChild(h('div', { style: 'text-align:center;margin-bottom:14px' }, [
-        h('div', { style: 'font-size:64px;line-height:1', text: r.e }),
-        h('div', { style: 'font-size:26px;font-weight:800', text: r.title }),
-        h('div', { style: 'font-size:14px;color:var(--ink-soft);font-weight:700', text: r.zh })
-      ]));
-      const lines = r.lines.map(t => h('div', {
-        class: 'rhyme-line', text: t, onclick: () => Voice.say(t, { rate: 0.8 })
-      }));
-      lines.forEach(l => panel.appendChild(l));
-
-      let playing = false;
-      const playAll = async () => {
-        if (playing) { playing = false; Voice.stop(); return; }
-        playing = true;
-        for (let i = 0; i < lines.length && playing; i++) {
-          lines.forEach(l => l.classList.remove('on'));
-          lines[i].classList.add('on');
-          await Voice.say(r.lines[i], { rate: 0.78 });
-          await new Promise(res => setTimeout(res, 180));
-        }
-        lines.forEach(l => l.classList.remove('on'));
-        if (playing) { Confetti.burst(30); Sfx.play('star'); Progress.addStars(2); }
-        playing = false;
-      };
-
-      panel.appendChild(h('div', { class: 'btn-row' }, [
-        h('button', { class: 'btn primary', onclick: playAll }, '▶️ Sing it'),
-        h('button', { class: 'btn ghost', onclick: () => { playing = false; list(); } }, '🎵 All rhymes')
-      ]));
-      panel.appendChild(h('div', { class: 'note-line', text: 'Tap a line to hear just that line · 点一行只听那一行' }));
-      stage.appendChild(panel);
-    };
-
-    root.appendChild(stage);
-    list();
-  }
-};
-
-/* ============================================================
-   10. My Stars — sticker book, word book, grown-up notes
+   9. My Stars — sticker book, word book, grown-up notes
    ============================================================ */
 GAMES.stars = {
   name: 'My Stars', zh: '我的星星', emoji: '⭐', color: '#f59e0b',
@@ -1205,7 +1225,7 @@ GAMES.stars = {
       h('ul', {}, [
         h('li', { text: 'A word turns ⭐⭐⭐ after three correct answers, and drops back a step when missed — so the word book shows real recall, not just exposure.' }),
         h('li', { text: '“Say It!” needs a microphone. When pronunciation scoring is set up it grades each word out of 100 — see the Word Report; otherwise it falls back to Chrome’s own recogniser, which only answers yes or no.' }),
-        h('li', { text: 'Best routine at six: one Listen & Pick round, one story, one rhyme. Ten minutes beats an hour.' }),
+        h('li', { text: 'Best routine at six: one Word Ladder unit, one Listen & Pick round, one story. Ten minutes beats an hour.' }),
         h('li', { text: 'Add or change words in js/data.js — the whole app rebuilds itself from that file.' }),
         h('li', { text: 'Progress is saved on this Mac, in Neo/progress.json — so the same stars and photos show up on the iPad. No accounts, and nothing goes to anyone else. Two things leave the machine, both only on a button press: a Photo Words photo, and a Say It! recording being scored.' })
       ]),

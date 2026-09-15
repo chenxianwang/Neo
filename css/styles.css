@@ -193,6 +193,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 }
 .opt:active{transform:translateY(3px)}
 .opt-emoji{font-size:clamp(52px,12vw,74px);line-height:1}
+/* Neo's own photo standing in for the emoji. Square and cropped, so a portrait
+   and a landscape shot sit at the same size in one row of four. */
+.opt-emoji.pic{
+  width:clamp(84px,20vw,116px);height:clamp(84px,20vw,116px);
+  object-fit:cover;border-radius:20px;box-shadow:var(--shadow-sm);background:#f2f2f7;
+}
 .opt-word{font-size:19px;font-weight:800}
 .opt-zh{font-size:13px;color:var(--ink-soft);font-weight:700}
 .opt.right{border-color:#06d6a0;background:#e9fff8;animation:cheer .5s}
@@ -286,7 +292,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* ---------------- Memory match ---------------- */
 .match-grid{display:grid;gap:12px;justify-content:center}
 .mcard{
-  aspect-ratio:1;border-radius:20px;display:grid;place-items:center;
+  aspect-ratio:1;border-radius:20px;display:grid;place-items:center;position:relative;
   background:linear-gradient(145deg,#b388ff,#8b5cf6);color:#fff;font-size:34px;font-weight:800;
   box-shadow:var(--shadow-sm);transition:transform .18s;text-align:center;padding:6px;
   word-break:break-word;line-height:1.1;
@@ -295,6 +301,15 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .mcard.up{background:#fff;color:var(--ink);box-shadow:var(--shadow)}
 .mcard.done{background:#e9fff8;color:var(--ink);opacity:.55;pointer-events:none}
 .mcard .mw{font-size:clamp(13px,3.4vw,19px);font-weight:800}
+.mcard .mface{font-size:clamp(26px,7vw,40px);line-height:1}
+/* Fills the card it is turned over in — the picture is the whole point of that
+   half of the pair, and a stamp-sized one in the middle of a big card is not.
+   Positioned rather than sized: the grid stretches cards to the tallest in the
+   row, so `height:100%` left a portrait photo narrower than the card it sat in
+   and the pair looked mismatched. `inset` matches .mcard's own padding. */
+.mcard .mface.pic{
+  position:absolute;inset:6px;object-fit:cover;border-radius:14px;background:#f2f2f7;
+}
 
 /* ---------------- Sentence train ---------------- */
 .train{
@@ -351,13 +366,91 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .dots i{width:10px;height:10px;border-radius:50%;background:#dcd0f0}
 .dots i.on{background:#8b5cf6;transform:scale(1.3)}
 
-/* ---------------- Rhyme ---------------- */
-.rhyme-line{
-  background:#fff;border-radius:20px;padding:14px 18px;margin-bottom:10px;font-size:20px;
-  font-weight:800;box-shadow:var(--shadow-sm);cursor:pointer;transition:transform .12s;
+/* ---------------- Word Ladder (K1–K9) ---------------- */
+
+/* The nine years. Two across on a phone so a whole year's card still has room
+   for its progress bar; the grid grows on a wider screen rather than the cards
+   growing, because nine cards in one row would be unreadable on an iPad. */
+.k-ladder{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.k-level{
+  border:0;color:#fff;border-radius:24px;padding:16px 14px 14px;text-align:left;
+  box-shadow:var(--shadow-md);cursor:pointer;font-family:inherit;
+  display:flex;flex-direction:column;gap:2px;transition:transform .12s;
 }
-.rhyme-line:active{transform:translateY(2px)}
-.rhyme-line.on{background:#fff4c9;border-left:8px solid #ffd166}
+.k-level:active{transform:translateY(2px)}
+/* The year he is in, marked on the card itself rather than only by position —
+   the ladder is scrollable and the highlighted card is often off-screen. */
+.k-level.on{outline:4px solid #fff;outline-offset:-4px}
+.k-badge{font-size:34px;line-height:1}
+.k-name{font-size:22px;font-weight:800;letter-spacing:.5px}
+.k-zh{font-size:14px;font-weight:700;opacity:.9}
+.k-level .k-bar{background:rgba(255,255,255,.35);border-radius:99px;height:8px;margin:9px 0 5px;overflow:hidden}
+.k-level .k-bar i{display:block;height:100%;background:#fff;border-radius:99px;transition:width .4s}
+.k-count{font-size:12px;font-weight:800;opacity:.95}
+/* Always present, empty on the other eight: an element that appears only on the
+   current card would make that one card taller than the rest of its row. */
+.k-you{font-size:12px;font-weight:800;min-height:16px;opacity:.9}
+
+.k-head{
+  color:#fff;border-radius:26px;padding:16px 18px;margin-bottom:14px;
+  display:flex;align-items:center;gap:14px;box-shadow:var(--shadow-md);
+}
+.k-head-badge{font-size:40px;line-height:1}
+.k-head-name{font-size:21px;font-weight:800}
+.k-head-hint{font-size:13px;font-weight:700;opacity:.92;margin-top:2px}
+.k-head-num{margin-left:auto;text-align:center;line-height:1.1}
+.k-head-num b{font-size:26px;font-weight:800;display:block}
+.k-head-num span{font-size:11px;font-weight:800;opacity:.9}
+
+/* Units wrap rather than scroll: a level has up to 36 of them, and a row you
+   have to drag through hides how much of the year is left. */
+.k-units{display:flex;flex-wrap:wrap;gap:9px}
+.k-unit{
+  width:56px;border:0;background:#fff;border-radius:16px;padding:9px 0;
+  box-shadow:var(--shadow-sm);cursor:pointer;font-family:inherit;
+  display:flex;flex-direction:column;align-items:center;gap:1px;transition:transform .12s;
+}
+.k-unit:active{transform:translateY(2px)}
+.k-unit b{font-size:17px;font-weight:800;color:var(--ink)}
+.k-unit i{font-size:11px;font-weight:800;font-style:normal;color:var(--ink-soft)}
+.k-unit.done{background:#d9f7e8}
+.k-unit.done i{color:#0a9d63}
+.k-unit.now{background:#fff4c9;outline:3px solid #ffd166}
+
+.k-crumb{display:flex;align-items:center;gap:10px;margin-bottom:10px;font-size:13px;font-weight:800;color:var(--ink-soft)}
+.k-back{
+  border:0;background:#fff;border-radius:99px;padding:7px 13px;font-size:13px;
+  font-weight:800;color:var(--ink);box-shadow:var(--shadow-sm);cursor:pointer;font-family:inherit;
+}
+
+.k-card,.k-ask{text-align:center;cursor:pointer}
+.k-face{font-size:clamp(62px,17vw,96px);line-height:1.1}
+/* No emoji, and none was wanted — `although` has no picture. The initial is
+   shown as a letter tile so the card still has a shape to it, and so the space
+   says "this word has no picture" rather than looking like one failed to load. */
+.k-face.k-letter{
+  font-size:clamp(40px,11vw,60px);font-weight:800;color:#fff;margin:0 auto;
+  width:clamp(84px,22vw,116px);height:clamp(84px,22vw,116px);border-radius:28px;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(150deg,#8fb4ff,#5b8def);
+}
+.k-en{font-size:clamp(30px,8vw,42px);font-weight:800;margin-top:8px;word-break:break-word}
+.k-mean{font-size:20px;font-weight:800;color:var(--ink-soft);margin-top:4px}
+.k-mean-big{font-size:clamp(32px,9vw,46px);font-weight:800;line-height:1.25;padding:14px 0}
+.k-tap{font-size:12px;font-weight:700;color:var(--ink-soft);margin-top:12px}
+
+/* Two columns. The answers here are words and phrases, not pictures, so they
+   need width far more than they need to be square — a four-across row would
+   break 无论何时 across three lines. */
+.k-opts{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-top:14px}
+.k-opt{
+  border:0;background:#fff;border-radius:20px;padding:17px 12px;font-size:18px;
+  font-weight:800;color:var(--ink);box-shadow:var(--shadow-sm);cursor:pointer;
+  font-family:inherit;min-height:64px;word-break:break-word;transition:transform .12s;
+}
+.k-opt:active{transform:translateY(2px)}
+.k-opt.yes{background:#06d6a0;color:#fff}
+.k-opt.nope{background:#ff5d73;color:#fff}
 
 /* ---------------- Sticker book ---------------- */
 .sticker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
@@ -544,6 +637,13 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .q-facts b{display:block;font-size:22px;font-weight:800;line-height:1.1}
 .q-facts i{font-size:12px;font-style:normal;color:var(--ink-soft);font-weight:700}
 .q-note{margin-top:10px;font-size:12px;color:var(--ink-soft);font-weight:700;line-height:1.5}
+/* Which voice is speaking, and what it has cost. Sits between the recording
+   figures and the note about them, and is deliberately the quietest thing in
+   the card: it is the tier that is working, not the one to keep an eye on. */
+.q-voice{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+  margin-top:12px;padding-top:10px;border-top:1px solid #f2eefb;
+  font-size:12px;font-weight:700;color:var(--ink-soft)}
+.q-vname{color:var(--ink)}
 
 /* The rule behind every green number on the page, written out and editable. */
 .goal-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
@@ -603,6 +703,90 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .rr-chip b{display:block;font-size:14px;font-weight:800}
 .rr-chip i{font-size:10.5px;font-style:normal;color:var(--ink-soft);font-weight:700}
 
+/* ---------------- Diary ----------------
+
+   The writing box is the biggest thing on the page and deliberately looks like
+   paper rather than like a form field: this is the one screen where the child
+   makes something instead of answering something.
+
+   Everything below it is a reading of what he wrote, and the type sizes say so
+   — the Chinese he meant is the largest line on the card, the English is next,
+   and the pinyin he actually typed is the smallest. It is still there on every
+   card, because it is what proves the Chinese is his sentence.              */
+.d-write{
+  width:100%;display:block;margin:0 0 12px;
+  font:inherit;font-size:19px;line-height:1.6;letter-spacing:.2px;
+  color:var(--ink);background:#fffdf7;
+  border:3px solid #ffe0ea;border-radius:20px;padding:14px 16px;
+  resize:vertical;min-height:130px;
+}
+.d-write:focus{outline:0;border-color:#ff8fab;background:#fff}
+.d-write::placeholder{color:#c9bcd8;font-size:17px}
+
+.d-openers{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.d-openers-label{color:var(--ink-soft);font-weight:800;font-size:13px}
+.d-openers .chip{font-size:15px}
+
+/* The dictation button while it is listening — the same pulse Say It!
+   uses, so "I am recording" looks the same everywhere in the app. */
+.btn.rec{animation:rec 1s ease-in-out infinite}
+
+/* One entry. `fresh` is the one he has this second finished writing — the same
+   pink as the tile, so the thing he made is unmistakably the thing on screen. */
+.d-card{
+  background:#fff;border-radius:var(--r);box-shadow:var(--shadow);
+  padding:20px 22px;margin-top:16px;border:3px solid transparent;
+}
+.d-card.fresh{border-color:#ff8fab}
+
+.d-head{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.d-emoji{font-size:38px;line-height:1}
+.d-title{flex:1;min-width:0}
+.d-title b{display:block;font-size:21px;font-weight:800}
+.d-title small{color:var(--ink-soft);font-weight:700;font-size:13px}
+.d-bin{font-size:19px;opacity:.42;padding:6px 8px;border-radius:12px}
+.d-bin:hover{opacity:1;background:#fff0f3}
+
+.d-zh{
+  font-size:22px;line-height:1.75;font-weight:700;letter-spacing:.5px;
+  padding:2px 0 14px;
+}
+
+.d-en{display:flex;flex-direction:column;gap:6px;
+  border-top:3px solid #f4eefb;padding-top:14px}
+.d-line{
+  display:flex;gap:10px;align-items:baseline;text-align:left;
+  font-size:18px;font-weight:700;line-height:1.45;color:#2b6fb8;
+  background:#f3f9ff;border-radius:14px;padding:9px 13px;
+}
+.d-line:active{transform:translateY(2px)}
+.d-play{font-size:14px;opacity:.6;flex:0 0 auto}
+
+.d-py{
+  margin-top:14px;color:var(--ink-soft);font-size:13.5px;font-weight:600;
+  line-height:1.5;word-break:break-word;
+}
+.d-py-label{font-weight:800;color:#b9a8cf}
+
+.d-words-label{
+  margin:16px 0 8px;color:var(--ink-soft);font-weight:800;font-size:13px;
+}
+
+.d-count{
+  display:flex;gap:8px;align-items:baseline;justify-content:center;
+  color:var(--ink-soft);font-weight:700;font-size:14px;margin-top:14px;
+}
+.d-count b{font-size:22px;font-weight:800;color:var(--ink)}
+
+/* Why the model could not read it. A grown-up's sentence, so it is small and
+   grey and sits above the entry rather than inside it — the entry itself is
+   still the child's, and it still says Try again in his own size. */
+.d-why{
+  background:#fff7ed;border:3px solid #ffe4c7;border-radius:16px;
+  padding:11px 14px;margin-top:14px;
+  color:#9a6a1f;font-weight:700;font-size:13.5px;line-height:1.45;
+}
+
 /* ---------------- Small screens ---------------- */
 @media (max-width:640px){
   .app{padding:12px 12px 80px}
@@ -613,6 +797,10 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   .rr-trend,.rr-bestcell,.rr-tries{display:none}
   .photogrid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr))}
   .ps-text{font-size:17px}
+  .d-card{padding:16px 15px}
+  .d-zh{font-size:20px}
+  .d-line{font-size:17px}
+  .d-write{font-size:18px;min-height:120px}
   .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
   .tile{min-height:132px;padding:16px 14px}
   .tile-emoji{font-size:36px}

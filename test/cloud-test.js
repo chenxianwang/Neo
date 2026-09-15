@@ -43,7 +43,7 @@ global.SpeechSynthesisUtterance = class {};
 
 /* A server in a variable. `sent` is every POST body it received, so a check can
    assert what actually went over the wire rather than what the client meant. */
-const server = { doc: {}, rev: 0, up: true, sent: [], gets: 0 };
+const server = { doc: {}, rev: 0, up: true, sent: [], gets: 0, keepalive: [] };
 global.fetch = (url, opts) => {
   if (!server.up) return Promise.reject(new Error('offline'));
   if (!opts || opts.method !== 'POST') {
@@ -53,6 +53,7 @@ global.fetch = (url, opts) => {
   }
   const body = JSON.parse(opts.body);
   server.sent.push(body);
+  server.keepalive.push(!!(opts && opts.keepalive));
   // The real merge is tested in Python; this stands in for it, additively
   // enough to tell whether the client sends the right thing.
   Object.keys(body.state).forEach(k => {
@@ -317,6 +318,96 @@ Cloud.doc = null; Cloud._dirty = {}; Cloud.rev = 0;
 await Cloud.load();
 check('and the next launch with a server does hand it over',
   server.doc.stars === 120, server.doc.stars);
+
+/* ---------------- keepalive has a size limit, and it bites ----------------
+
+   A `keepalive` fetch is what lets a save started by pagehide outlive the page.
+   Browsers cap its body at 64KB and refuse anything larger outright — the fetch
+   rejects immediately rather than being slow. Neo's document went past that
+   somewhere around his hundredth photo, and because flush() asked for keepalive
+   on every save, every save then failed: the app ran on happily from its
+   localStorage mirror while the server's copy stopped moving, and nothing on
+   any screen said the two devices had stopped agreeing.
+
+   The stub server here accepts anything, so these checks are about what the
+   client *asks for*, which is the part that was wrong. */
+reset();
+server.keepalive = [];
+Cloud.set('small', 'x'.repeat(500));
+await Cloud.flush();
+check('a small save still asks to outlive the page',
+  server.keepalive[server.keepalive.length - 1] === true);
+
+server.keepalive = [];
+Cloud.set('huge', 'x'.repeat(70000));
+const bigOk = await Cloud.flush();
+check('a save past the keepalive cap is sent without it, rather than refused',
+  bigOk === true && server.keepalive[server.keepalive.length - 1] === false);
+
+/* The cap is bytes and a JavaScript string is characters. Neo's `words` and
+   `sentences` are full of Chinese, three bytes each in UTF-8 and one character
+   here, so counting length would read this 75KB body as a 25KB one and ask for
+   a keepalive the browser will not honour. */
+server.keepalive = [];
+Cloud.set('chinese', '\u7684'.repeat(25000));
+const zhOk = await Cloud.flush();
+check('the cap is measured in bytes, not characters',
+  zhOk === true && server.keepalive[server.keepalive.length - 1] === false,
+  '25000 chars = ' + new TextEncoder().encode('\u7684'.repeat(25000)).length + ' bytes');
+
+/* ---------------- the redraw loop ----------------
+
+   The one bug in this file that is not a lost edit but a spin, and the reason
+   `_sig` exists at all. It needs three things to line up, and they did:
+
+   1. `Progress.load()` sorts `days`, because streak() reads the list backwards.
+   2. The server unions that key, which keeps the order it already had — so a
+      plain save leaves the server's copy interleaved however it got that way.
+   3. `_adopt` compares documents, sees the interleaved list against the sorted
+      one, and announces "another device changed something".
+
+   The app's answer to that announcement is to reload Progress, which sorts, and
+   saves, and round it goes — once every SAVE_AFTER, redrawing the home screen
+   every time, for as long as the tab is open.
+
+   So the check is not "the order is fixed", it is "it stops". */
+const settle = ms => new Promise(r => setTimeout(r, ms));
+
+reset({ stars: 5, name: 'Neo', known: {}, stickers: [], plays: {}, pron: {},
+        speak: [], goal: {},
+        // Interleaved exactly as _union leaves it when two devices'
+        // afternoons reach the server out of order.
+        days: ['2026-09-01', '2026-09-06', '2026-09-04'] });
+// What app.js does with the event, and the half that turns a redraw into a loop.
+document.addEventListener('cloud', () => { Progress.load(); });
+await Cloud.load();
+await settle(60);
+const firstRound = server.rev;
+const daysSave = server.sent.filter(b => (b.replace || []).indexOf('days') >= 0);
+check('sorting the days is saved as a replacement, not an addition',
+  daysSave.length >= 1, JSON.stringify(server.sent.map(b => b.replace)));
+check('so the server ends up holding them in order',
+  server.doc.days.join() === server.doc.days.slice().sort().join(),
+  server.doc.days.join());
+
+await settle(80);
+check('and the page stops saving instead of spinning once a second',
+  server.rev === firstRound, 'rev ' + firstRound + ' → ' + server.rev);
+check('the document it holds now matches what the server sent back',
+  Cloud._sig(Cloud.doc) === Cloud._sig(JSON.parse(JSON.stringify(server.doc))),
+  Cloud.doc.days.join() + '  vs  ' + server.doc.days.join());
+
+/* Already in order is the ordinary case and must not save at all — a page
+   opened twice in a minute should be silent the second time. */
+reset({ stars: 5, name: 'Neo', known: {}, stickers: [], plays: {}, pron: {},
+        speak: [], goal: {}, days: ['2026-09-01', '2026-09-04', '2026-09-06'] });
+document.addEventListener('cloud', () => { Progress.load(); });
+await Cloud.load();
+await settle(60);
+const quiet = server.rev;
+await settle(60);
+check('days already in order are left alone', server.rev === quiet,
+  'rev ' + quiet + ' → ' + server.rev);
 
 /* ---------------- rubbish ---------------- */
 reset();

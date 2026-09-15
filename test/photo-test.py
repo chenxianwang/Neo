@@ -126,11 +126,11 @@ stub = json.dumps({
         "not a dict",                                              # ignored
     ] + [{"word": "w%d" % i} for i in range(20)],                  # capped at 12
 })
-_real_provider, _real_kimi = serve.vision_provider, serve.ask_kimi
-serve.vision_provider = lambda: "kimi"
-serve.ask_kimi = lambda b64: stub
+_real_provider, _real_kimi = serve.model_provider, serve.ask_kimi
+serve.model_provider = lambda: "kimi"
+serve.ask_kimi = lambda prompt, image_b64=None, what=None: stub
 out = serve.describe_photo(tiny_jpeg())
-serve.vision_provider, serve.ask_kimi = _real_provider, _real_kimi
+serve.model_provider, serve.ask_kimi = _real_provider, _real_kimi
 
 check("an off-list scene falls back to Other", out["scene"] == "Other", out["scene"])
 check("the description is trimmed", out["description"] == "I see a red bus.")
@@ -325,8 +325,13 @@ if inbox_made:
 
 # The static app must still work -- these routes were bolted onto it.
 check("index.html is still served", b"Neo" in get("/index.html")[1])
-if serve.SAY:
-    check("/tts still speaks", get("/tts?text=hello")[1][:4] == b"RIFF")
+# Which tier answers depends on the machine, and this is not the place to care:
+# tts-test.py checks the audio itself. All that matters here is that bolting the
+# photo routes on did not break the one route the app leans on hardest.
+if serve.SAY or serve.tts_active_voice():
+    body = get("/tts?text=hello")[1]
+    check("/tts still speaks", body[:4] == b"RIFF" or len(body) > 500,
+          "%d bytes" % len(body))
 
 httpd.shutdown()
 
@@ -335,7 +340,7 @@ httpd.shutdown()
 if "--live" in sys.argv:
     photo = sys.argv[sys.argv.index("--live") + 1]
     print("\n=== one real call to the vision model (%s) ==="
-          % (serve.vision_provider() or "no key"))
+          % (serve.model_provider() or "no key"))
     with open(photo, "rb") as f:
         raw = f.read()
     out = serve.describe_photo(raw)

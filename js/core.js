@@ -116,7 +116,7 @@ const Voice = {
     speechSynthesis.addEventListener('voiceschanged', load);
 
     // Chrome parks the queue if a page sits idle mid-utterance; a periodic
-    // resume() keeps long reads (stories, rhymes) from stalling half way.
+    // resume() keeps long reads (a whole story page) from stalling half way.
     setInterval(() => {
       if (speechSynthesis.speaking && !speechSynthesis.paused) speechSynthesis.resume();
     }, 5000);
@@ -145,10 +145,18 @@ const Voice = {
     return this._speak(text, opts);
   },
 
-  /* ---- Server-side speech (macOS `say` via /tts) ----
+  /* ---- Server-side speech (/tts) ----
      Preferred over the browser's engine because it actually works: it is plain
      audio playback, with none of Web Speech's silent failures. Falls back
-     automatically when /tts is unavailable (non-macOS, or file:// use). */
+     automatically when /tts is unavailable (non-macOS with no Azure key, or
+     file:// use).
+
+     What comes back is whatever the server could manage — an Azure neural
+     voice as MP3, or macOS `say` as a WAV — and nothing on this side needs to
+     know which. An <audio> element plays both, the blob cache below keys on
+     the text and the rate rather than the format, and a voice changed in
+     ~/.neo_speech.json changes what Neo hears with no reload of anything
+     here. That is the whole reason the server does the speaking. */
 
   serverTTS: null,        // null = untested, true/false once known
   _audio: null,
@@ -602,6 +610,29 @@ const Cloud = {
       .catch(() => false);
   },
 
+  /* Browsers cap a `keepalive` request body at 64KB, and refuse anything over
+     it outright — not a slow request, an immediate "Failed to fetch". Neo's
+     document passed that mark somewhere around his hundredth photo, and from
+     then on every single save failed the same way: the app kept running from
+     its localStorage mirror, the server's copy stopped moving, and no screen
+     said a word about it. The two devices had quietly stopped agreeing.
+
+     So keepalive is asked for only when it can actually be honoured. What it
+     buys is a save started by pagehide outliving the page, and losing that on
+     the biggest saves is the far smaller loss: one that may not finish beats
+     one that is guaranteed to fail. The next change, or the next launch, sends
+     it again either way — flush() puts the keys back on failure.
+
+     Measured in bytes rather than characters, because Chinese is three bytes a
+     character in UTF-8 and one in a JavaScript string; `words` and `sentences`
+     are full of it, and length alone would read a 90KB body as 30KB. */
+  KEEPALIVE_MAX: 60 * 1024,
+
+  _canKeepalive(body) {
+    try { return new TextEncoder().encode(body).length <= this.KEEPALIVE_MAX; }
+    catch (e) { return body.length <= this.KEEPALIVE_MAX / 3; }
+  },
+
   flush() {
     if (this._timer) { clearTimeout(this._timer); this._timer = null; }
     const keys = Object.keys(this._dirty);
@@ -611,10 +642,11 @@ const Cloud = {
     keys.forEach(k => { state[k] = this.doc[k]; });
     this._dirty = {}; this._replace = {};
     this._sending = true;
+    const body = JSON.stringify({ state: state, replace: replace });
     return fetch(this.URL, {
-      method: 'POST', keepalive: true,
+      method: 'POST', keepalive: this._canKeepalive(body),
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ state: state, replace: replace })
+      body: body
     })
       .then(r => r.json())
       .then(j => {
@@ -700,13 +732,29 @@ const Progress = {
     need('pron', () => ({}));                // added later than the rest
     need('speak', () => []);
     need('name', () => 'Neo');
-    // The server unions days from every device, so they can arrive interleaved;
-    // streak() walks the list backwards and needs them in order.
+    /* The server unions days from every device, so they can arrive interleaved;
+       streak() walks the list backwards and needs them in order.
+
+       Sorting them is the client saying "this is the list", so the save has to
+       say `replace` — and this is the one place where forgetting that does not
+       merely lose an edit, it spins. `_union` on the server keeps the order it
+       already had, so a plain save leaves the server's copy interleaved; it
+       hands that back; `_adopt` sees a document that differs from the sorted
+       one we hold and announces a change; the change reloads Progress; the
+       reload sorts and saves again. Once every SAVE_AFTER milliseconds, for as
+       long as the tab is open, with the home screen redrawing each time.
+
+       `replace` costs a day that another device added in the moment between
+       this page reading the document and writing it back — the same race a
+       deleted photo already accepts, and the device that lost it puts its own
+       day back the next time it is opened. */
     const order = d.days.join();
     d.days.sort();
-    if (d.days.join() !== order) invented = true;
+    const reordered = d.days.join() !== order;
     this.data = d;
-    if (this.touchToday() || invented) this.save();
+    if (this.touchToday() || invented || reordered) {
+      this.save(reordered ? ['days'] : undefined);
+    }
     return this.data;
   },
 

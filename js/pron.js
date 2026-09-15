@@ -226,9 +226,15 @@ GAMES.report = {
         const k = String(w || '').toLowerCase().trim();
         if (!k) return;
         if (seen[k]) {
-          // A photo naming a word Neo's list already had is worth knowing:
-          // it is a word from his own world, not just one from the book.
-          if (src === 'photo') { seen[k].from = 'photo'; seen[k].added = when || seen[k].added; }
+          // A photo or a diary naming a word Neo's list already had is worth
+          // knowing: it is a word from his own world, not just one from the
+          // book. Between those two the diary wins, because it is the rarer
+          // thing — he wrote that word himself.
+          if (src === 'photo' && seen[k].from !== 'diary') {
+            seen[k].from = 'photo'; seen[k].added = when || seen[k].added;
+          } else if (src === 'diary') {
+            seen[k].from = 'diary'; seen[k].added = when || seen[k].added;
+          }
           return;
         }
         seen[k] = { word: k, zh: zh || '', emoji: e || '🔤', from: src, added: when || '' };
@@ -241,7 +247,8 @@ GAMES.report = {
       // and the report looked like a fixed 171 words that could not grow.
       if (typeof PhotoStore !== 'undefined') {
         PhotoStore.words().forEach(w =>
-          add(w.word, w.zh, w.emoji, w.hand ? 'hand' : 'photo', w.d));
+          add(w.word, w.zh, w.emoji,
+              w.src === 'diary' ? 'diary' : w.hand ? 'hand' : 'photo', w.d));
       }
       Progress.spokenWords().forEach(w => add(w, '', '', 'said'));
       return Object.keys(seen).map(k => {
@@ -253,7 +260,7 @@ GAMES.report = {
         row.arr = a;
         row.wellSaid = Progress.saysWell(k);
         row.learned = (Progress.data.known[k] || 0) >= 3;
-        row.mine = row.from === 'photo' || row.from === 'hand';
+        row.mine = row.from === 'photo' || row.from === 'hand' || row.from === 'diary';
         return row;
       });
     };
@@ -598,8 +605,10 @@ GAMES.report = {
               r.mine ? h('span', {
                 class: 'rr-from',
                 title: r.from === 'hand' ? 'You added this one'
-                  : 'From your photo' + (r.added ? ' on ' + r.added : '')
-              }, r.from === 'hand' ? '✏️' : '📸') : h('span')
+                  : r.from === 'diary'
+                    ? 'From your diary' + (r.added ? ' on ' + r.added : '')
+                    : 'From your photo' + (r.added ? ' on ' + r.added : '')
+              }, r.from === 'hand' ? '✏️' : r.from === 'diary' ? '📔' : '📸') : h('span')
             ]),
             h('i', { text: r.zh || '' })
           ])

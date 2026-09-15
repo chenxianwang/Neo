@@ -1,13 +1,17 @@
 /* Neo — home screen and router. */
 
-/* The first five are placed by hand. Photo Words and the Word Report lead: one
-   is where new vocabulary comes from, the other is where it accumulates, and
-   together they are the loop the rest of the games feed. Sentence Train, Listen
-   & Pick and Memory Match follow because they are the three worth reaching
-   first. Everything after them keeps the order it already had, so the cards Neo
-   has learnt the position of do not shuffle around each other. */
-const ORDER = ['photo', 'report', 'sentence', 'listen', 'match', 'cards',
-  'sayit', 'letters', 'spell', 'story', 'rhyme', 'stars'];
+/* The first seven are placed by hand. My Diary leads: it is the only tile that
+   starts with something Neo already has to say rather than with something the
+   app hands him, and a diary that is not the first thing he sees is a diary
+   nobody keeps. Photo Words and the Word Report come next — one is where new
+   vocabulary comes from, the other is where it accumulates, and with the diary
+   they are the loop the rest of the games feed. Word Ladder follows because it
+   is the only part of the app that teaches a syllabus in order, and burying the
+   course under the games would be a strange thing to do to it. Sentence Train,
+   Listen & Pick and Memory Match are the three games worth reaching first, and
+   everything after them keeps the order it already had. */
+const ORDER = ['diary', 'photo', 'report', 'klearn', 'sentence', 'listen', 'match',
+  'cards', 'sayit', 'letters', 'spell', 'story', 'stars'];
 
 let starPill, soundPill;
 
@@ -123,6 +127,24 @@ function fmtMins(sec) {
   return m ? h + ' h ' + m + ' min' : h + ' h';
 }
 
+/* The neural voice's own allowance. A second bar would give it the same weight
+   as the scoring one, which it does not deserve — Neo's whole word list is
+   about a thousand characters against half a million, and it is paid for once
+   because the server keeps the audio. So it is one quiet line, and it exists
+   mainly to answer "which voice is he actually hearing?". */
+function voiceLine(t) {
+  if (!t || !t.label) return null;
+  const pct = typeof t.pct === 'number' ? t.pct : 0;
+  const said = !t.voice
+    ? 'the Mac\'s own voice — nothing is sent to Azure'
+    : (t.chars || 0).toLocaleString() + ' of ' + (t.limit || 0).toLocaleString()
+      + ' characters this month' + (pct >= 80 ? ' — nearly used up' : '');
+  return h('div', { class: 'q-voice' }, [
+    h('span', { class: 'q-vname', text: '🗣️ ' + t.label }),
+    h('span', { text: said })
+  ]);
+}
+
 function drawQuota(box) {
   fetch('/practice/usage').then(r => r.json()).then(u => {
     if (!u || typeof u.limit !== 'number' || !u.limit) return;
@@ -147,6 +169,7 @@ function drawQuota(box) {
         h('span', {}, [h('b', { text: String(u.calls) }),
           h('i', { text: u.calls === 1 ? 'recording scored' : 'recordings scored' })])
       ]),
+      voiceLine(u.tts),
       // Said plainly, because an honest tally and a reading from Azure are not
       // the same thing and this one cannot see anything Neo did not send.
       h('div', {
@@ -157,7 +180,7 @@ function drawQuota(box) {
           : 'Neo\'s own count of the audio it sent to Azure this month — it '
             + 'cannot see anything sent from somewhere else.'
       })
-    ]));
+    ].filter(Boolean)));
   }).catch(() => { /* an older server has no usage route; show nothing */ });
 }
 

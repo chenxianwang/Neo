@@ -45,7 +45,13 @@ const PhotoStore = {
   words() { return this._read(this.WKEY, []); },
   saveWords(list) { return this._write(this.WKEY, list); },
 
-  addWords(items, pid, scene) {
+  /* `src` names where a word came from when it was not a photo — 'diary' is
+     the only one so far. Without it a diary word is indistinguishable from one
+     a grown-up typed into the report by hand, and those two deserve different
+     treatment: a typed word is a bare string with ✏️ for a picture, while a
+     diary word arrives with its meaning and a real emoji, exactly like a
+     photo's. `hand` therefore means "nothing behind it", not "no photo". */
+  addWords(items, pid, scene, src) {
     const list = this.words();
     const byWord = {};
     list.forEach(w => { byWord[w.word] = w; });
@@ -61,8 +67,9 @@ const PhotoStore = {
         const w = {
           word: key, zh: it.zh || '', emoji: it.emoji || '🔤',
           scene: scene || 'Other', pids: pid ? [pid] : [],
-          hand: !pid, d: new Date().toISOString().slice(0, 10)
+          hand: !pid && !src, d: new Date().toISOString().slice(0, 10)
         };
+        if (src) w.src = src;
         byWord[key] = w;
         list.push(w);
         added++;

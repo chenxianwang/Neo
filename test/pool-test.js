@@ -4,22 +4,27 @@
    nothing else touches the word tables — so this file is where the cost of that
    decision gets paid: one wrong line here is wrong in five places at once.
 
-   The case worth most of the checks is emoji collision. Listen & Pick and
+   The case worth most of the checks is picture collision. Listen & Pick and
    Memory Match ask the child to tell words apart *by their picture*. Two words
-   wearing the same emoji makes a round he cannot win: he taps a picture that is
+   showing the same one makes a round he cannot win: he taps a picture that is
    genuinely right and the game tells him he is wrong. It never happened with
    the built-in list — all 171 emoji are unique, which is asserted below so it
    stays that way — and it becomes likely the moment his own words join in,
    because a word he typed by hand is ✏️ and a word the model had no emoji for
-   is 🔤. */
+   is 🔤.
+
+   A word Neo photographed shows that photo instead, which is unique to it, so
+   it is exempt from the emoji rule and never loses to a built-in. Two words
+   from the same photo are the case that replaces it. */
 
 const fs = require('fs');
 const path = require('path');
 const DIR = path.join(process.env.HOME, 'Desktop/Neo/js');
 
 let words = [];                       // what PhotoStore would return
+let photos = [];                      // ...and the photos those words came from
 global.GAMES = {};
-global.PhotoStore = { words: () => words };
+global.PhotoStore = { words: () => words, photos: () => photos };
 global.h = () => ({});
 global.Progress = { data: { known: {} }, playedGame() {}, scores: () => [] };
 global.window = {};
@@ -122,15 +127,107 @@ check('a photo word wearing ✏️ is a real picture, not a placeholder',
 words = [{ word: 'crayon', zh: '蜡笔', emoji: '✏️', hand: true }];
 check('the same word typed by hand is not', !picturePool(photoPool()).length);
 
+/* ---- his own photo is the picture, where he has one ----
+
+   This is what the emoji rule cost before: a word Neo photographed lost to a
+   built-in wearing the same glyph and vanished from both games, and the words
+   that lost were exactly the ones he cares about most. Showing his photo
+   settles it — the picture is his, so there is nothing left to collide with. */
+const withPic = (w, zh, emoji, pid) => ({ word: w, zh: zh, emoji: emoji, pids: [pid] });
+photos = [{ id: 'p1', url: '/photos/p1.jpg' }, { id: 'p2', url: '/photos/p2.jpg' }];
+
+words = [withPic('ukulele', '尤克里里', '🎸', 'p1')];   // 🎸 is the built-in guitar's
+const guitar = ALL_WORDS.filter(w => w.e === '🎸')[0];
+check('the fixture really does collide with a built-in',
+  !!guitar, guitar && guitar.w);
+const shown = picturePool(poolFor('all'));
+check('a photographed word survives an emoji a built-in already owns',
+  shown.some(w => w.w === 'ukulele'), 'ukulele is ' +
+    (shown.some(w => w.w === 'ukulele') ? 'in' : 'MISSING'));
+check('and the built-in wearing that emoji is still there too',
+  !guitar || shown.some(w => w.w === guitar.w));
+check('it carries the photo the games draw',
+  photoPool()[0].pic === '/photos/p1.jpg', JSON.stringify(photoPool()[0]));
+
+/* One photo names half a dozen things, and only one of them can *be* that
+   photo — six identical pictures is the very round this rule exists to
+   prevent. The rest fall back to their emoji, which is what they had before,
+   so a shared photo costs nothing. */
+words = [withPic('pool', '游泳池', '🏊', 'p1'), withPic('water', '水', '💧', 'p1')];
+let two = picturePool(photoPool());
+check('two words from one photo both still play', two.length === 2, say(two));
+check('but only one of them shows it',
+  two.filter(w => w.pic).length === 1, JSON.stringify(two.map(w => [w.w, w.pic])));
+check('and the one that does is the photo\u2019s, not a copy of it',
+  two[0].pic === '/photos/p1.jpg' && two[1].pic === null,
+  JSON.stringify(two.map(w => [w.w, w.pic])));
+
+words = [withPic('pool', '游泳池', '🏊', 'p1'), withPic('cap', '泳帽', '🧢', 'p2')];
+two = picturePool(photoPool());
+check('two words from different photos both show theirs',
+  two.length === 2 && two.every(w => w.pic), JSON.stringify(two.map(w => [w.w, w.pic])));
+
+/* The fallback is a copy, so the shared entry every other game reads is not
+   quietly stripped of its picture on the way past. */
+words = [withPic('pool', '游泳池', '🏊', 'p1'), withPic('water', '水', '💧', 'p1')];
+const raw = photoPool();
+picturePool(raw);
+check('picturePool does not mutate what it was handed',
+  raw.every(w => w.pic === '/photos/p1.jpg'), JSON.stringify(raw.map(w => [w.w, w.pic])));
+
+/* The whole point, measured: a photo can only ever add words to these games. */
+words = [withPic('ukulele', '尤克里里', '🎸', 'p1'),   // 🎸 taken by a built-in
+         withPic('kite', '风筝', '🪁', 'p1')];        // 🪁 free
+const oldRule = p => { const s = {}; return p.filter(w =>
+  !(!w.e || w.dull || s[w.e]) && (s[w.e] = 1)); };
+const pooled = poolFor('all');
+check('the picture pool never shrinks against the old emoji-only rule',
+  picturePool(pooled).length >= oldRule(pooled).length,
+  picturePool(pooled).length + ' vs ' + oldRule(pooled).length);
+
+/* A word outlives the photo that taught it — deleting the photo deliberately
+   keeps the English. So the word falls back to its emoji, and back under the
+   emoji rule with it. */
+words = [withPic('ukulele', '尤克里里', '🎸', 'gone')];
+check('a word whose photo was deleted falls back to its emoji',
+  photoPool()[0].pic === null, JSON.stringify(photoPool()[0]));
+check('and is judged by the emoji rule again',
+  !picturePool(poolFor('all')).some(w => w.w === 'ukulele'));
+
+/* A photo does not rescue a picture the child cannot tell apart from another
+   photo's — but it does rescue a 🔤, because he never sees the 🔤. */
+words = [withPic('sofa', '沙发', '🔤', 'p1')];
+check('a photo makes even a 🔤 word playable',
+  picturePool(photoPool()).length === 1, say(picturePool(photoPool())));
+words = [{ word: 'homework', zh: '作业', emoji: '✏️', hand: true }];
+check('a hand-typed word with no photo is still out',
+  !picturePool(photoPool()).length);
+
+photos = [];
+words = [{ word: 'ukulele', zh: '尤克里里', emoji: '🎻' },
+         { word: 'tablet', zh: '平板', emoji: '📱' }];
 const mixed = picturePool(poolFor('all'));
-check('no two words in the picture pool share an emoji',
-  new Set(mixed.map(w => w.e)).size === mixed.length,
-  mixed.length + ' words, ' + new Set(mixed.map(w => w.e)).size + ' emoji');
+const faceOf = w => w.pic || w.e;
+check('no two words in the picture pool show the same face',
+  new Set(mixed.map(faceOf)).size === mixed.length,
+  mixed.length + ' words, ' + new Set(mixed.map(faceOf)).size + ' faces');
 check('a built-in is never dropped in favour of a photo word',
   ALL_WORDS.every(w => mixed.some(m => m.w === w.w)),
   mixed.length + ' of ' + ALL_WORDS.length);
 check('the picture pool is still big enough for both games',
   mixed.length >= 6, mixed.length);
+
+/* photoPool reads the photo list as well as the word list now. An older page,
+   or one where photos.js has not run yet, must not take the games down. */
+const savedPhotos = global.PhotoStore.photos;
+delete global.PhotoStore.photos;
+check('a PhotoStore with no photos() still yields words, without a picture', (() => {
+  try {
+    const p = photoPool();
+    return p.length === 2 && p.every(w => !w.pic);
+  } catch (e) { return false; }
+})());
+global.PhotoStore.photos = savedPhotos;
 
 /* Word Builder tiles a word letter by letter, so it filters by length itself.
    A photo can easily name something a six-year-old should meet but not spell. */

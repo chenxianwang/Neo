@@ -20,6 +20,7 @@ Or double-click `start.sh` here (it serves `127.0.0.1:5175` and opens the browse
 
 | Game | 中文 | What it practises |
 |---|---|---|
+| My Diary 📔 | 我的日记 | Write the day in pinyin or 中文; get it back in 中文, in English, and as new words |
 | Word World 🃏 | 单词世界 | Tap-to-hear flashcards across 23 topics, plus his own photo words |
 | Photo Words 📸 | 照片单词 | Photograph his own world, learn its English, then describe it from memory |
 | Listen & Pick 👂 | 听一听 | Listening — hear a word, choose the picture |
@@ -29,7 +30,7 @@ Or double-click `start.sh` here (it serves `127.0.0.1:5175` and opens the browse
 | Memory Match 🧠 | 记忆配对 | Picture ↔ word recall |
 | Story Time 📖 | 故事屋 | Nine illustrated read-aloud stories |
 | Sentence Train 🚂 | 句子小火车 | Word order and simple grammar |
-| Rhyme Time 🎵 | 儿歌时间 | Nine original chants, sung line by line |
+| Word Ladder 🪜 | 单词阶梯 | The K1–K9 course — 1805 words by school year, eight at a time |
 | Word Report 📊 | 单词成绩单 | Vocabulary size, pronunciation trends, speaking time, flashcards |
 | My Stars ⭐ | 我的星星 | Stickers, word book, streak, grown-up notes |
 
@@ -311,6 +312,78 @@ nobody.
   The recording is deleted as soon as it has been scored; only the number is
   kept.
 
+## The diary
+
+Neo is six. He speaks Chinese all day and can write only some of it, so a diary
+that insisted on characters is a diary he would never keep. What he can *always*
+do is spell it in pinyin — that is what school teaches first — and the whole
+module is built around that one fact. He types
+
+```
+今天我 he ba ba qu 公园 wan, wo kan dao yi zhi hen da de gou
+```
+
+and gets back his own afternoon in three forms: the Chinese characters he meant,
+the same thing in English he could say out loud, and four or five English words
+worth keeping.
+
+The box takes whichever he has — pinyin, the characters he does know, the two
+mixed in one sentence, a word of English — and the four 帮我开头 chips insert the
+characters they show rather than the pinyin for them. Constraining it to pinyin
+would be its own small insult: he is learning to write, and the parts he has
+already learnt should be worth using.
+
+Pinyin without tones is genuinely ambiguous — `shi` alone is dozens of characters
+— so nothing short of a language model can turn a line of it back into what a
+child meant. A mixture is harder still, and also easier: the characters he did
+write are the context that disambiguates the pinyin around them, which the
+prompt says out loud. That ambiguity is the only reason this leaves the machine at all,
+and it is why the English comes back in the same breath: he has already said
+something about his own day, and the app's one job is to give it back to him in
+English.
+
+    POST /diary/read   { "text": "jin tian wo ..." }
+                    -> { "zh": "今天我…", "en": "Today I …", "title": "去公园",
+                         "emoji": "🛝", "scene": "Outside", "items": [...] }
+
+Same key as Photo Words, same `ask_model()` funnel, same `clean_items()` on the
+way out — a diary word and a photo word are indistinguishable once they are in
+the word box, which is the point.
+
+Three things about it are worth knowing before changing anything:
+
+- **What he typed is never touched.** `py` holds it exactly, and every card
+  shows it under 你写的. The Chinese is a *reading* of his sentence, not a
+  replacement for it, and the prompt says so at length: fix the spelling and the
+  punctuation, add nothing, and leave out anything unreadable rather than
+  inventing it.
+
+- **An entry is saved before it is understood.** The model call can fail — no
+  key, no internet, an answer that came back damaged — and a child's diary must
+  not disappear because a network request did. A failed entry is stored with its
+  pinyin alone and carries a **Try again** for as long as it needs one. This is
+  the path most worth keeping working; it is also the one you will hit first,
+  because the call takes about ten seconds.
+
+- **The words go where all his other words go.** `PhotoStore.addWords(items,
+  null, scene, 'diary')` — the fourth argument is the only new thing. `hand` on
+  a word means "nothing behind it" (a bare string typed into the report, ✏️ for
+  a picture), so a diary word is `hand: false` with a real emoji and a real
+  meaning, and it plays in Listen & Pick and Memory Match like a photo word.
+  The Word Report badges it 📔.
+
+The entry list is **sorted on the entry's own timestamp**, never read in stored
+order. `_by_id` on the server keeps whatever order it already had and appends
+new entries to the end, so "the order it was saved in" stops meaning
+"newest first" the moment an entry has been round-tripped — and two devices only
+interleave correctly if the time decides.
+
+There is a 🎙️ **说给我听** button beside the box that dictates in `zh-CN` through
+the browser's own recogniser. It is a side door, not the point: it returns
+characters rather than pinyin (which the reader already expects to see mixed in),
+and it hides itself where the browser has no recogniser rather than offering a
+button that does nothing.
+
 ## Photo Words
 
 A port of English Coach's *Describe a photo* (with *Surrounding vocabulary*
@@ -463,9 +536,25 @@ Nothing else changes: the key is never sent to the browser (`/practice/ready`
 answers a bare yes/no), and `usage_kind="practice"` still tags each call for
 English Coach's usage accounting rather than running up a bill nothing counts.
 
-### The free-tier meter
+### The free-tier meters
 
-F0 gives **five audio hours a month**, reset on the 1st. Running out of it looks
+F0 gives **five audio hours a month** for scoring, and **half a million
+characters** for the neural voice — two allowances, two meters, because hours of
+audio and characters of text are different units and one bar cannot honestly show
+both. The character tally is deliberately kept out of `log_usage()`: that meter
+counts audio hours sent for assessment, and folding a different unit into it
+would corrupt a number the card presents as real.
+
+The voice's line in the card is one quiet row rather than a second bar, since it
+is the tier that is working rather than the one to keep an eye on — and it names
+what is *actually* speaking, not what is configured. Reporting "Ava" while `say`
+does the talking would be worse than reporting nothing.
+
+`log_tts_chars()` counts only text that was really sent. A replay off the cache
+cost nothing and must not show up as spending, or the meter would climb all
+afternoon while no request left the machine.
+
+The audio-hours meter, in detail. F0 gives five hours, reset on the 1st. Running out of it looks
 exactly like a broken microphone from where a six-year-old is sitting — 🎙️ stops
 giving scores and nothing says why — so the Home page carries a card showing how
 much is left, green until 70%, amber, then red with what to expect.
@@ -643,7 +732,45 @@ All content lives in `js/data.js` and the app rebuilds itself from it:
 * `LETTERS` — the A–Z page.
 * `SENTENCES` — Sentence Train items.
 * `STORIES` — one entry per book, one page per line.
-* `RHYMES` — chant lyrics.
+
+### The K1–K9 course · `js/klevels.js`
+
+**Word Ladder** is the one part of the app that teaches a fixed list in order,
+and the only one meant to still be useful when Neo is twelve. Nine levels, one
+per year of 九年义务教育: K1 is 一年级 and K9 is 初三, 1805 words in all.
+
+The list follows the 英语课程标准 in scope, ordering and size, but it is a
+reconstruction rather than a copy of the official 附录词汇表. Replacing it with
+the real appendix means swapping the `words` arrays and nothing else — every
+other file reaches this one through `KLEVELS` alone.
+
+Three things about it differ from `data.js`, on purpose:
+
+* **Words are handed out eight at a time.** A level is two hundred words and
+  nobody sits down to learn two hundred words; a *unit* is what gets finished,
+  and it is the same size as a round of Listen & Pick.
+* **The question is Chinese, not a picture.** Two thirds of the ladder has no
+  emoji and never will — `nevertheless` has no picture, and inventing one would
+  teach the wrong thing. So a unit's quiz asks English→中文 and 中文→English in
+  alternation, which works for every word rather than only the drawable third.
+* **Emoji are not unique here, and cannot be.** There are 1805 words and nowhere
+  near that many distinct pictures. This is exactly why the ladder is kept out
+  of `ALL_WORDS`: the built-in 344 go on guaranteeing one emoji each, while a
+  ladder word whose emoji is taken simply plays in the games that do not need a
+  picture. Pictures thin out as the ladder climbs — K1 can show 104, K9 none —
+  so the level chip is hidden in Listen & Pick and Memory Match when the year
+  cannot fill a round.
+
+Mastery is **not** stored here. A right answer is `Progress.sawWord`, the same
+counter Word World and the word book read, so learning `cat` in K1 and learning
+it in Word World are one fact about Neo stored once — which is why a level shows
+words already known the first time it is opened. All `KStore` keeps is which
+level he is on and how many units of each are behind him.
+
+Checked by `node test/k-test.js`: no word on two rungs, no level smaller than
+the one before it, and every word able to find three same-level distractors that
+do not share its meaning — `hence` and `thus` are both 因此, and offering them
+against each other is a question with two right answers.
 
 ## Notes
 
@@ -659,28 +786,96 @@ All content lives in `js/data.js` and the app rebuilds itself from it:
 
 ## How the voice works
 
-Words are spoken by **macOS's own voice, synthesised on the server** and sent to
-the page as ordinary audio:
+Words are **synthesised on the server** and sent to the page as ordinary audio:
 
-    GET /tts?text=apple&r=150   ->  audio/wav
+    GET /tts?text=apple&r=150   ->  audio/mpeg  (Azure), or audio/wav (`say`)
 
-`serve.py` shells out to `say` (with an argument list, never a shell string),
-caches each clip under the system temp directory, and serves it. The page plays
-it with a plain `<audio>` element. English Coach arrived at the same design for
+The page plays whatever comes back with a plain `<audio>` element and never asks
+which tier produced it. This replaced the browser's Web Speech API, which on this
+machine accepted every utterance, reported `speaking: true`, and then made no
+sound at all — with no error to catch. Server audio also plays in a background
+tab, which Web Speech refuses to do. English Coach arrived at the same design for
 the same reason.
 
-This replaced the browser's Web Speech API, which on this machine accepted every
-utterance, reported `speaking: true`, and then made no sound at all — with no
-error to catch. Server audio also plays in a background tab, which Web Speech
-refuses to do.
+### The three tiers
 
-The Web Speech path is still there as a fallback for machines without `say`: if
-`/tts` answers 404 or is unreachable, `Voice` switches over automatically and the
-Sound check says which one is in use.
+Each falls through to the next, and none of the falls is fatal — a word card that
+makes no sound is, to a six-year-old, a broken card.
+
+| tier | what it is | when |
+|---|---|---|
+| **Azure neural voice** | English Coach's `azure_tts()`, borrowed the same way its scorer is | a voice is configured, English Coach is on the Mac, and there is a key |
+| **macOS `say`** | `serve.py` shells out with an argument list, never a shell string | anything above is missing or Azure refuses |
+| **Web Speech** | the browser's own engine | `/tts` answers 404 or is unreachable |
+
+`say` is a *concatenative* synthesizer — recorded fragments of a real voice,
+stitched back together. It is free and it never fails, and it is weakest at
+exactly the thing Neo is practising: word-final stops get clipped or swallowed,
+so the model voice under-articulates the /p/ in *cup* that 🎙️ then marks him
+down for a moment later. The neural voice does not.
+
+The neural tier is English Coach's implementation, not a copy of it — the same
+reasoning as the scorer. `azure_tts()` carries the account rotation, the
+stand-down after a refusal, the SSML, and the on-disk cache, and a second copy
+here would only have somewhere to drift.
+
+### Choosing a voice
+
+Neo has no settings panel — it is an app for a six-year-old, and every control on
+the screen is one more thing between him and the word. So it is one line in
+`~/.neo_speech.json`:
+
+```json
+{"tts_voice": "en-GB-SoniaNeural"}
+```
+
+| value | means |
+|---|---|
+| *absent* | the default, `en-US-AvaMultilingualNeural` — warm and unhurried, which is what a child copying a word out loud needs |
+| one of English Coach's `TTS_VOICES` | that voice |
+| `""` or `"say"` | macOS `say`: free, no Azure call |
+| anything else | the default, and a line in the log — a typo must not leave a card silent |
+
+To hear one before committing to it, put it in the address bar; `v` is never sent
+by the app itself:
+
+    http://127.0.0.1:5175/tts?v=en-GB-SoniaNeural&text=cup
+    http://127.0.0.1:5175/tts?v=say&text=cup
+
+The startup banner says which tier is actually speaking, and *why* if the neural
+one is off:
+
+    Speech: Azure neural voice, en-US-AvaMultilingualNeural (cached in voice/)
+    Speech: macOS `say` -- no Azure key, so the neural voice is off
+
+### What it costs
+
+Almost nothing, because of the cache. Synthesis is billed **per character**, and
+Neo taps the same ~170 words over and over — so only the first play of a word
+ever costs anything, and his whole word list is about a thousand characters
+against a free-tier allowance of half a million a month.
+
+Azure's audio is kept in `voice/TTSCache`, under the project and **not** in
+`/tmp` like the `say` cache. `say` is free, so losing its cache on a reboot costs
+a quarter-second; every file Azure produced was paid for, and clearing those
+would quietly send the same bill round again. `voice/` is gitignored — it is a
+recording of one child's word list, not part of the program.
+
+The rate mapping is English Coach's: the page sends words per minute, which is
+what `say` takes, and SSML wants a percentage off the voice's own pace. 175 is
+the neutral the page multiplies against, so Neo's usual `0.85` arrives as 149 and
+leaves as −15% — slow on purpose, because the whole point is that he says it back.
 
 ```bash
-python3 ~/Desktop/Neo/test/tts-test.py   # the server: real audio, cached, safe
+python3 ~/Desktop/Neo/test/tts-test.py   # real audio, cached, safe, either tier
 ```
+
+The checks are written against the *contract* rather than one tier — something
+playable comes back, the same request twice gives the same bytes, a slower rate
+gives longer audio, a hostile string is only ever spoken — because which tier
+answers depends on the machine. Where the neural voice is configured, a few more
+run: the audio is MP3, it is kept under the project, and a replay off the cache
+is not counted as spending.
 
 ## Why the fallback code looks paranoid
 
@@ -759,7 +954,9 @@ closing the window is not enough), not a reload.
 ## Adding content
 
 Everything Neo can learn is in `js/data.js` — 23 topics, 344 words, 26 letters
-with three example words each, 50 sentences, 9 stories, 9 rhymes. Adding to it
+with three example words each, 50 sentences, 9 stories. The K1–K9 course is a
+separate file, `js/klevels.js`, and plays by different rules — see below.
+Adding to `data.js`
 is a one-line change, and there are exactly two ways to get that line wrong.
 Both are silent, which is why a test file exists for a data file:
 
@@ -800,11 +997,17 @@ js/core.js        voice, sound effects, confetti, the saved document
 js/games.js       the ten built-in activities
 js/pron.js        pronunciation scoring and the Word Report
 js/photos.js      Photo Words (and the word store the report reads)
+js/diary.js       My Diary — pinyin in, 中文 + English + words out
+js/klevels.js     the K1–K9 word list, 1805 words by school year
+js/klearn.js      Word Ladder — the course, eight words at a time
 js/app.js         home screen and router
-serve.py          local server: static files, /tts, /photo/*, /practice, /progress
+serve.py          local server: static files, /tts, /photo/*, /diary/read,
+                  /practice, /progress
 start.sh          local launcher
 progress.json     everything Neo has done — the file that replaced localStorage
 photos/           kept photos, one .jpg per id (created on first save)
+voice/            the neural voice's audio cache, and which Azure account is
+                  sitting out (created on the first word it speaks)
 speech-test.html  standalone browser-speech test, no Neo code
-test/             498 checks: the server, the gate, the pools, the content, the sync
+test/             631 checks: the server, the gate, the pools, the content, the sync
 ```

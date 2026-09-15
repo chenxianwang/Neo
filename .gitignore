@@ -16,8 +16,14 @@ photos/inbox/
 progress.json
 progress.json.tmp
 
-# This machine's running count of the audio sent to Azure this month.
+# This machine's running count of the audio sent to Azure this month, and of
+# the characters the neural voice synthesised.
 usage.json
+
+# The neural voice's audio, and the note of which Azure account is sitting out.
+# Every file in here was paid for by the character -- but it is a recording of
+# one child's word list, made on this machine, and no part of the program.
+voice/
 
 # Local machinery
 __pycache__/
